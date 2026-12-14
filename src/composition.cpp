@@ -1,6 +1,7 @@
 #include "composition.h"
 #include <QImageReader>
 #include <QPainter>
+#include <QPainterPath>
 #include <QCoreApplication>
 
 ThreadSlice::ThreadSlice() {
@@ -9,12 +10,17 @@ ThreadSlice::ThreadSlice() {
 
 void ThreadSlice::paint(QPainter *painter) {
     painter->setRenderHint(QPainter::SmoothPixmapTransform);
+    painter->setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    const qreal radius = qMin(12.0, qMin(width(), height()) / 4);
+    clip.addRoundedRect(boundingRect(), radius, radius);
+    painter->setClipPath(clip);
     painter->drawImage(boundingRect(), image, slice);
 }
 
 namespace {
 constexpr int margin = 20;
-constexpr int gap = 20;
+constexpr int gap = 32;
 constexpr qint64 pixelLimit = 100000000;
 
 struct Shot {
@@ -123,7 +129,7 @@ int countLines(const QUrl &url) {
 Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
     QList<Shot> shots;
     int width = 0;
-    qint64 height = 2*margin, pixels = 0;
+    qint64 height = 0, pixels = 0;
     const auto tooLarge = [] {
         return Composition{{},{},QObject::tr("Select fewer or smaller screenshots.")};
     };
@@ -138,7 +144,7 @@ Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
         Shot shot = analyze(image,crop);
         if (merge && !shots.isEmpty()) mergeOverlap(shots.last(),shot);
         width = qMax(width, shot.bounds.width());
-        height += shot.bounds.height() + (shots.isEmpty() ? 0 : gap);
+        height += shot.bounds.height() + 2*margin + (shots.isEmpty() ? 0 : gap);
         shots << shot;
     }
     if (shots.isEmpty()) return {};
@@ -157,18 +163,22 @@ Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
         });
         if (count > best) { best = count; paper = candidate.paper; }
     }
-    result.image.fill(paper);
+    const bool single = shots.size() == 1;
+    result.image.fill(single ? paper : qRgb(238,243,249));
     QPainter painter(&result.image);
-    int y = margin;
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    int y = 0;
     for (int i = 0; i < shots.size(); ++i) {
         auto &shot = shots[i];
-        const int start = i ? y : 0;
         if (i) {
-            QColor ink = qGray(paper) > 128 ? Qt::black : Qt::white;
-            ink.setAlpha(65);
-            painter.fillRect(margin+5,y+2,2,gap-4,ink);
+            painter.fillRect(QRectF((width-5)/2.0,y,5,gap),QColor("#344260"));
             y += gap;
         }
+        const QRect card(0,y,width,shot.bounds.height()+2*margin);
+        const bool contrasting = shot.uniform && difference(shot.paper,paper) > 16;
+        painter.setBrush(QColor::fromRgb(contrasting ? shot.paper : paper));
+        painter.drawRoundedRect(card,18,18);
         // Only normalize near-identical papers. Preserve contrasting themes and
         // code block fills so that their text remains readable.
         if (crop && shot.uniform && shot.paper != paper && difference(shot.paper,paper) <= 16) {
@@ -178,9 +188,9 @@ Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
                     if (line[x] == shot.paper) line[x] = paper;
             }
         }
-        painter.drawImage(QPoint(margin,y), shot.image, shot.bounds);
-        y += shot.bounds.height();
-        result.rows << QRect(0,start,width,y-start + (i == shots.size()-1 ? margin : 0));
+        painter.drawImage(QPoint(margin,y+margin), shot.image, shot.bounds);
+        result.rows << card;
+        y += card.height();
     }
     painter.end();
     return result;

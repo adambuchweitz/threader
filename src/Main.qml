@@ -42,6 +42,7 @@ ApplicationWindow {
     readonly property int totalHeight: backend.dimensions.height
     function arrange() { backend.arrange(selected.map(s => s.url), autoCrop.checked, merge.checked) }
     onSelectedChanged: {
+        if (settle.running) preview.resetDrag()
         if (activeIndex < 0) activate(selected.length-1)
         arrange()
     }
@@ -64,7 +65,7 @@ ApplicationWindow {
         list.splice(i+delta, 0, list.splice(i,1)[0])
         change(list)
     }
-    function output(save) { backend.output(save) }
+    function output(save) { if (!preview.reordering) backend.output(save) }
     Shortcut { sequence: "Ctrl+C"; onActivated: win.output(false) }
     Shortcut { sequence: "Ctrl+S"; onActivated: win.output(true) }
     Shortcut { sequence: "Space"; onActivated: win.output(false) }
@@ -195,14 +196,14 @@ ApplicationWindow {
             Action {
                 text: qsTr("Save PNG"); symbol: "download"; outlined: true
                 Layout.preferredWidth: Math.max(122,implicitWidth); Layout.preferredHeight: 40
-                enabled: win.totalHeight > 0 && !backend.busy
+                enabled: win.totalHeight > 0 && !backend.busy && !preview.reordering
                 onClicked: win.output(true)
             }
             Action {
                 text: qsTr("Copy image"); symbol: "copy"; tint: "white"
                 surface: enabled ? win.blue : "#dce2ec"
                 Layout.preferredWidth: Math.max(143,implicitWidth); Layout.preferredHeight: 40
-                enabled: win.totalHeight > 0 && !backend.busy
+                enabled: win.totalHeight > 0 && !backend.busy && !preview.reordering
                 onClicked: win.output(false)
             }
         }
@@ -332,10 +333,11 @@ ApplicationWindow {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 property real zoom: 0
+                readonly property real gap: Math.max(10,Math.min(20,(height-10-18*strips.count)/Math.max(1,strips.count-1)))
                 // Short excerpts need room for the number and drag handle even at low zoom.
                 readonly property real fit: {
                     const rows = backend.rows
-                    const available = height-8-5*Math.max(0,rows.length-1)
+                    const available = height-10-gap*Math.max(0,rows.length-1)
                     let high = Math.min(1,(width-180)/Math.max(1,win.maxWidth))
                     if (rows.length*18 > available)
                         return Math.min(high,18/Math.max(1,...rows.map(r => r.slice.height)))
@@ -351,7 +353,7 @@ ApplicationWindow {
                 readonly property real ratio: zoom || fit
                 readonly property real paperWidth: Math.max(1,win.maxWidth*ratio)
                 contentWidth: Math.max(width,paperWidth+180)
-                contentHeight: Math.max(height,stack.height+6)
+                contentHeight: Math.max(height,stack.height+10)
                 ScrollBar.vertical: ScrollBar {}
                 ScrollBar.horizontal: ScrollBar {}
                 function resizeView(factor) {
@@ -363,95 +365,218 @@ ApplicationWindow {
                         contentY = Math.max(0,Math.min(contentHeight-height,cy*contentHeight-height/2))
                     })
                 }
+                // Slots stay fixed during a drag. Hit testing their original positions
+                // keeps unequal-height cards from swapping back and forth mid-animation.
+                property int grabbed: -1
+                property int destination: -1
+                property point origin
+                property point pointer
+                property real scrollStart
+                readonly property real dy: pointer.y-origin.y+contentY-scrollStart
+                readonly property real dx: pointer.x-origin.x
+                readonly property bool reordering: grabbed >= 0
+                property bool settling: false
+                function resetDrag() {
+                    settle.stop()
+                    grabbed = -1
+                    destination = -1
+                    settling = false
+                }
+                function track() {
+                    const source = strips.itemAt(grabbed)
+                    if (!source || settling) return
+                    let target = grabbed
+                    for (let i=0; i<strips.count; i++) {
+                        const other = strips.itemAt(i)
+                        const middle = other.y + other.height/2
+                        if (i < grabbed && source.y + dy < middle) {
+                            target = i
+                            break
+                        }
+                        if (i > grabbed && source.y + source.height + dy > middle)
+                            target = i
+                    }
+                    destination = target
+                }
+                function shift(index) {
+                    if (!reordering) return 0
+                    if (index === grabbed) return destination - grabbed
+                    if (index > grabbed && index <= destination) return -1
+                    if (index < grabbed && index >= destination) return 1
+                    return 0
+                }
+                Timer {
+                    id: settle
+                    interval: 155
+                    onTriggered: {
+                        const from = preview.grabbed
+                        const to = preview.destination
+                        if (from !== to) { stop(); win.move(from,to-from) }
+                        else preview.resetDrag()
+                    }
+                }
+                Timer {
+                    interval: 16
+                    repeat: true
+                    running: preview.reordering && !preview.settling
+                    onTriggered: {
+                        const y = preview.pointer.y
+                        const speed = Math.min(0,y-32)+Math.max(0,y-preview.height+32)
+                        if (!speed) return
+                        preview.contentY = Math.max(0,Math.min(preview.contentHeight-preview.height,
+                            preview.contentY+Math.max(-16,Math.min(16,speed/3))))
+                        preview.track()
+                    }
+                }
+                Connections {
+                    target: backend
+                    function onRendered() { preview.resetDrag() }
+                }
+                component PickUp: MouseArea {
+                    id: handle
+                    required property int sourceIndex
+                    property point start
+                    property bool armed: false
+                    preventStealing: true
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    enabled: !preview.settling && !backend.busy
+                    onPressed: mouse => {
+                        armed = true
+                        win.activate(sourceIndex)
+                        start = mapToItem(preview,mouse.x,mouse.y)
+                        preview.scrollStart = preview.contentY
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed || !armed || strips.count < 2) return
+                        const p = mapToItem(preview,mouse.x,mouse.y)
+                        if (!preview.reordering) {
+                            if (Math.hypot(p.x-start.x,p.y-start.y) < 5) return
+                            preview.origin = start
+                            preview.destination = sourceIndex
+                            preview.grabbed = sourceIndex
+                        }
+                        preview.pointer = p
+                        preview.track()
+                    }
+                    Shortcut { sequence: "Escape"; enabled: handle.pressed && handle.armed; onActivated: { handle.armed = false; preview.resetDrag() } }
+                    onReleased: {
+                        armed = false
+                        if (!preview.reordering) return
+                        preview.settling = true
+                        settle.start()
+                    }
+                    onCanceled: if (!preview.settling) preview.resetDrag()
+                }
                 Column {
                     id: stack
                     width: preview.paperWidth
                     x: (preview.contentWidth-width)/2
-                    y: Math.max(3,(preview.height-height)/2)
-                    spacing: 5
+                    y: Math.max(5,(preview.height-height)/2)
+                    spacing: preview.gap
                     Repeater {
                         id: strips
                         model: backend.rows
                         delegate: Item {
-                            id: row
+                            id: slot
                             required property var modelData
                             required property int index
-                            readonly property bool current: win.activeIndex === index
                             width: stack.width
-                            height: Math.max(18,modelData.slice.height*preview.ratio)
-                            z: current ? 2 : 1
+                            readonly property real cardHeight: modelData.slice.height*preview.ratio
+                            readonly property real inset: (height-cardHeight)/2
+                            height: Math.max(18,cardHeight)
+                            readonly property bool lifted: preview.grabbed === index
+                            readonly property int shift: preview.shift(index)
+                            readonly property real offset: {
+                                if (!shift) return 0
+                                const source = strips.itemAt(preview.grabbed)
+                                const target = strips.itemAt(preview.destination)
+                                if (!source || !target) return 0
+                                if (!lifted) return shift*(source.height+stack.spacing)
+                                return target.y-y+(shift>0 ? target.height-height : 0)
+                            }
+                            z: lifted ? 5 : 1
                             Rectangle {
-                                visible: row.index > 0
-                                width: 1.2; height: 5; y: -5; x: parent.width/2
+                                visible: slot.index > 0 && !preview.reordering
+                                width: Math.max(2,Math.min(5,stack.width/112))
+                                readonly property real previousInset: {
+                                    const previous = slot.index > 0 ? backend.rows[slot.index-1] : null
+                                    return previous ? Math.max(0,(18-previous.slice.height*preview.ratio)/2) : 0
+                                }
+                                height: stack.spacing+previousInset+slot.inset+1
+                                y: -stack.spacing-previousInset-0.5
+                                anchors.horizontalCenter: parent.horizontalCenter
                                 color: "#344260"
                             }
                             Rectangle {
-                                x: -1; y: 0; width: parent.width+2; height: parent.height+2
-                                radius: 4; color: "#180f233c"
-                            }
-                            ThreadSlice {
-                                width: parent.width
-                                height: row.modelData.slice.height*preview.ratio
-                                anchors.centerIn: parent
-                                image: row.modelData.image
-                                slice: row.modelData.slice
-                            }
-                            Rectangle {
-                                anchors.fill: parent; anchors.margins: -1
-                                radius: 4; color: "transparent"
-                                border.width: 2; border.color: win.blue
-                                visible: row.current
-                            }
-                            Rectangle {
-                                x: -42; anchors.verticalCenter: parent.verticalCenter
-                                width: 22; height: 22; radius: 11; color: win.blue
-                                Label { anchors.centerIn: parent; text: row.index+1; font.pixelSize: 12; font.weight: Font.DemiBold; color: "white" }
-                            }
-                            MouseArea {
-                                anchors.fill: parent; anchors.leftMargin: -46
-                                onClicked: win.activate(row.index)
+                                visible: slot.lifted && !preview.settling
+                                y: slot.offset; width: parent.width; height: parent.height
+                                radius: row.corner
+                                color: "#141962f6"; border.color: "#661962f6"
+                                Behavior on y { NumberAnimation { duration: 135; easing.type: Easing.OutCubic } }
                             }
                             Item {
-                                x: -72; width: 28; height: Math.min(32,row.height+5)
-                                anchors.verticalCenter: parent.verticalCenter
-                                Action { anchors.centerIn: parent; symbol: "grip-vertical"; glyph: 16; tint: win.muted; width: 20; height: 20; focusPolicy: Qt.NoFocus }
-                                MouseArea {
-                                    id: drag
-                                    objectName: "drag" + row.index
-                                    anchors.fill: parent
-                                    preventStealing: true
-                                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                    property int targetIndex
-                                    onPressed: { win.activate(row.index); targetIndex = row.index }
-                                    onPositionChanged: mouse => {
-                                        const point = mapToItem(stack,mouse.x,mouse.y)
-                                        for (let i=0;i<strips.count;i++) {
-                                            const other = strips.itemAt(i)
-                                            if (point.y <= other.y+other.height+2 || i===strips.count-1) {
-                                                targetIndex = i
-                                                break
-                                            }
-                                        }
+                                id: row
+                                objectName: "card"+slot.index
+                                readonly property int index: slot.index
+                                readonly property bool current: win.activeIndex === index
+                                readonly property bool held: slot.lifted && !preview.settling
+                                readonly property real corner: Math.max(Math.min(12,width/4,height/4),strips.count > 1 ? 18*preview.ratio : 0)
+                                width: slot.width; height: slot.cardHeight
+                                x: held ? preview.dx : 0
+                                y: slot.inset + (held ? preview.dy : slot.offset)
+                                Behavior on x { enabled: !row.held; NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
+                                Behavior on y { enabled: !row.held; NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
+                                scale: held ? 1.025 : 1
+                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                                Repeater {
+                                    model: 5
+                                    Rectangle {
+                                        required property int index
+                                        readonly property real spread: (index+1)*(row.held ? 2.4 : 1)
+                                        x: -spread; y: spread*0.15
+                                        width: row.width+spread*2; height: row.height+spread*1.5
+                                        radius: row.corner+spread
+                                        color: row.held ? "#0c10213c" : "#0610213c"
                                     }
-                                    onReleased: if (targetIndex !== row.index) win.move(row.index,targetIndex-row.index)
                                 }
-                            }
-                            Rectangle {
-                                visible: drag.pressed && drag.targetIndex !== row.index
-                                color: win.blue; width: row.width; height: 3
-                                y: {
-                                    if (!visible) return 0
-                                    const target = strips.itemAt(drag.targetIndex)
-                                    return target.y-row.y+(drag.targetIndex > row.index ? target.height+1 : -4)
+                                ThreadSlice {
+                                    width: parent.width
+                                    height: parent.height
+                                    anchors.centerIn: parent
+                                    image: slot.modelData.image
+                                    slice: slot.modelData.slice
                                 }
-                            }
-                            Rectangle {
-                                visible: row.current && strips.count > 1
-                                x: row.width+20
-                                y: Math.max(-row.y,Math.min(row.height/2-32,stack.height-row.y-64))
-                                width: 33; height: 64; radius: 10; color: "white"; border.color: win.line
-                                Action { objectName: "up"+row.index; symbol: "arrow-up"; glyph: 16; enabled: row.index > 0; onClicked: win.move(row.index,-1) }
-                                Action { objectName: "down"+row.index; y: 32; symbol: "arrow-down"; glyph: 16; enabled: row.index+1 < strips.count; onClicked: win.move(row.index,1) }
+                                Rectangle {
+                                    readonly property real thickness: Math.max(2,Math.min(6,row.width/80))
+                                    anchors.fill: parent; anchors.margins: -thickness
+                                    radius: row.corner+thickness; color: "transparent"
+                                    border.width: thickness; border.color: win.blue
+                                    visible: row.current
+                                }
+                                Rectangle {
+                                    x: -42; anchors.verticalCenter: parent.verticalCenter
+                                    width: 22; height: 22; radius: 11; color: win.blue
+                                    Label { anchors.centerIn: parent; text: row.index+slot.shift+1; font.pixelSize: 12; font.weight: Font.DemiBold; color: "white" }
+                                }
+                                PickUp {
+                                    objectName: "body"+row.index
+                                    sourceIndex: row.index
+                                    anchors.fill: parent; anchors.leftMargin: -46
+                                }
+                                Item {
+                                    x: -72; width: 28; height: Math.min(32,row.height+stack.spacing)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Action { anchors.centerIn: parent; symbol: "grip-vertical"; glyph: 16; tint: win.muted; width: 20; height: 20; focusPolicy: Qt.NoFocus }
+                                    PickUp { objectName: "drag"+row.index; sourceIndex: row.index; anchors.fill: parent }
+                                }
+                                Rectangle {
+                                    visible: row.current && strips.count > 1 && !preview.reordering && !backend.busy
+                                    x: row.width+20
+                                    y: Math.max(-slot.y-slot.inset,Math.min(row.height/2-32,stack.height-slot.y-slot.inset-64))
+                                    width: 33; height: 64; radius: 10; color: "white"; border.color: win.line
+                                    Action { objectName: "up"+row.index; symbol: "arrow-up"; glyph: 16; enabled: row.index > 0; onClicked: win.move(row.index,-1) }
+                                    Action { objectName: "down"+row.index; y: 32; symbol: "arrow-down"; glyph: 16; enabled: row.index+1 < strips.count; onClicked: win.move(row.index,1) }
+                                }
                             }
                         }
                     }

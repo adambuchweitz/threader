@@ -190,10 +190,10 @@ private slots:
         QCOMPARE(backend.recent().size(), 10);
         QCOMPARE(backend.recent().first().toMap()["url"].toUrl(), urls.last());
         auto result = compose({urls[4], urls[2], urls[3]}, false);
-        QCOMPARE(result.image.size(), QSize(58,95));
+        QCOMPARE(result.image.size(), QSize(58,199));
         QCOMPARE(result.image.pixelColor(20,20), QColor(4,0,0));
-        QCOMPARE(result.image.pixelColor(20,45), QColor(2,0,0));
-        QCOMPARE(result.image.pixelColor(20,70), QColor(3,0,0));
+        QCOMPARE(result.image.pixelColor(20,97), QColor(2,0,0));
+        QCOMPARE(result.image.pixelColor(20,174), QColor(3,0,0));
         QVERIFY(QFile::remove(urls[2].toLocalFile()));
         QVERIFY(!compose({urls[4], urls[2]}, true).error.isEmpty());
     }
@@ -217,18 +217,23 @@ private slots:
             QList<QUrl> urls{QUrl::fromLocalFile(dir.filePath("a.png")),
                              QUrl::fromLocalFile(dir.filePath("b.png"))};
             auto result = compose(urls,true);
-            QCOMPARE(result.image.size(), QSize(110,80));
+            QCOMPARE(result.image.size(), QSize(110,132));
             QCOMPARE(result.rows.size(), 2);
             for (auto rect : result.rows) QCOMPARE(rect.width(),110);
             QCOMPARE(result.image.pixelColor(19,20),paper);
             QCOMPARE(result.image.pixelColor(20,20),ink);
             QCOMPARE(result.image.pixelColor(89,31),ink);
-            QCOMPARE(result.image.pixelColor(20,52),ink);
-            QCOMPARE(result.image.pixelColor(21,53),paper);
-            QCOMPARE(result.image.pixelColor(50,59),b.pixelColor(39,7));
-            QVERIFY(result.image.pixelColor(25,42) != paper);
-            QCOMPARE(result.image.pixelColor(20,42),paper);
-            QCOMPARE(compose(urls,false).image.size(), QSize(180,200));
+            QCOMPARE(result.image.pixelColor(20,104),ink);
+            QCOMPARE(result.image.pixelColor(21,105),paper);
+            QCOMPARE(result.image.pixelColor(50,111),b.pixelColor(39,7));
+            QCOMPARE(result.rows[1].top()-result.rows[0].bottom()-1,32);
+            QCOMPARE(result.image.pixelColor(0,0), QColor("#eef3f9"));
+            QCOMPARE(result.image.pixelColor(55,0),paper);
+            for (int y = 52; y < 84; ++y) {
+                QCOMPARE(result.image.pixelColor(55,y),QColor("#344260"));
+                QCOMPARE(result.image.pixelColor(25,y),QColor("#eef3f9"));
+            }
+            QCOMPARE(compose(urls,false).image.size(), QSize(180,252));
         }
     }
 
@@ -247,12 +252,12 @@ private slots:
             urls << QUrl::fromLocalFile(path);
             QCOMPARE(countLines(urls.last()),2);
         }
-        QCOMPARE(compose(urls,true,false).image.height(),172);
+        QCOMPARE(compose(urls,true,false).image.height(),224);
         const auto merged = compose(urls,true,true);
-        QCOMPARE(merged.image.height(),132);
-        QCOMPARE(merged.image.pixelColor(20,96),QColor(90,30,20));
+        QCOMPARE(merged.image.height(),184);
+        QCOMPARE(merged.image.pixelColor(20,148),QColor(90,30,20));
         std::reverse(urls.begin(),urls.end());
-        QCOMPARE(compose(urls,true,true).image.height(),172);
+        QCOMPARE(compose(urls,true,true).image.height(),224);
     }
 
     void themeFallsBack() {
@@ -504,14 +509,28 @@ private slots:
         click("shot0");
         QTRY_COMPARE(backend.rows().size(), 2);
         QTRY_VERIFY(point("drag1").y() > point("drag0").y() + 100);
+        const QPoint body = point("body0");
+        const QPoint destination = point("body1") + QPoint(35,0);
+        QTest::mousePress(window, Qt::LeftButton, {}, body);
+        QTest::mouseMove(window, destination, 25);
+        QTRY_VERIFY(point("card0").x() > body.x()+35);
+        QTRY_VERIFY(point("card1").y() < destination.y()-80);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::mouseMove(window, destination + QPoint(5,0), 15);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, destination);
+        QTRY_VERIFY(qAbs(point("body0").y()-body.y()) < 2);
+        QCOMPARE(window->property("activeIndex").toInt(),0);
         const QPoint from = point("drag1"), to = point("drag0");
         QTest::mousePress(window, Qt::LeftButton, {}, from);
         QTest::mouseMove(window, to, 25);
+        QTRY_VERIFY(point("card1").y() < from.y()-80);
+        QTRY_VERIFY(point("card0").y() > to.y()+80);
+        QCOMPARE(backend.rows().first().toMap()["image"].value<QImage>().pixelColor(20,20), QColor(Qt::blue));
         QTest::mouseRelease(window, Qt::LeftButton, {}, to);
         QTRY_COMPARE(window->property("activeIndex").toInt(),0);
         QTRY_COMPARE(backend.rows().size(), 2);
-        QCOMPARE(backend.rows().first().toMap()["image"].value<QImage>().pixelColor(20,20), QColor(Qt::red));
-        QTRY_VERIFY(point("down0").y() < window->height()/2+40);
+        QTRY_COMPARE(backend.rows().first().toMap()["image"].value<QImage>().pixelColor(20,20), QColor(Qt::red));
+        QTRY_VERIFY(item(window->contentItem(),"down0")->isVisible() && point("down0").y() < window->height()/2+40);
         click("down0");
         QTRY_COMPARE(window->property("activeIndex").toInt(),1);
         QTRY_COMPARE(backend.rows().size(), 2);

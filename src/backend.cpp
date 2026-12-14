@@ -68,9 +68,9 @@ void Backend::arrange(const QList<QUrl> &urls, bool autoCrop, bool mergeRows) {
     selection = urls;
     crop = autoCrop;
     if (rendering) return;
-    current = {};
-    emit rendered();
     if (urls.isEmpty()) {
+        current = {};
+        emit rendered();
         emit busyChanged();
         return;
     }
