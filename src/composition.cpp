@@ -21,6 +21,19 @@ void ThreadSlice::paint(QPainter *painter) {
 namespace {
 constexpr int margin = 20;
 constexpr int gap = 32;
+constexpr int outer = gap;
+
+void drawShadow(QPainter &painter, const QRect &card) {
+    // Expand the same translucent layers used by the preview at export resolution.
+    const qreal scale = qBound(1.0, card.width()/560.0, 2.5);
+    painter.setBrush(QColor(16,33,60,6));
+    for (int layer = 1; layer <= 5; ++layer) {
+        const qreal spread = layer * scale;
+        const QRectF shadow = QRectF(card).adjusted(-spread,0.15*spread,spread,1.65*spread);
+        painter.drawRoundedRect(shadow,18+spread,18+spread);
+    }
+}
+
 constexpr qint64 pixelLimit = 100000000;
 
 struct Shot {
@@ -149,6 +162,9 @@ Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
     }
     if (shots.isEmpty()) return {};
     width += 2*margin;
+    const int cardWidth = width;
+    width += 2*outer;
+    height += 2*outer;
     if (height * width > pixelLimit) return tooLarge();
     Composition result;
     result.image = QImage(width, int(height), QImage::Format_ARGB32_Premultiplied);
@@ -163,19 +179,19 @@ Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
         });
         if (count > best) { best = count; paper = candidate.paper; }
     }
-    const bool single = shots.size() == 1;
-    result.image.fill(single ? paper : qRgb(238,243,249));
+    result.image.fill(qRgb(238,243,249));
     QPainter painter(&result.image);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
-    int y = 0;
+    int y = outer;
     for (int i = 0; i < shots.size(); ++i) {
         auto &shot = shots[i];
         if (i) {
             painter.fillRect(QRectF((width-5)/2.0,y,5,gap),QColor("#344260"));
             y += gap;
         }
-        const QRect card(0,y,width,shot.bounds.height()+2*margin);
+        const QRect card(outer,y,cardWidth,shot.bounds.height()+2*margin);
+        drawShadow(painter,card);
         const bool contrasting = shot.uniform && difference(shot.paper,paper) > 16;
         painter.setBrush(QColor::fromRgb(contrasting ? shot.paper : paper));
         painter.drawRoundedRect(card,18,18);
@@ -188,7 +204,7 @@ Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
                     if (line[x] == shot.paper) line[x] = paper;
             }
         }
-        painter.drawImage(QPoint(margin,y+margin), shot.image, shot.bounds);
+        painter.drawImage(card.topLeft()+QPoint(margin,margin), shot.image, shot.bounds);
         result.rows << card;
         y += card.height();
     }

@@ -334,11 +334,11 @@ ApplicationWindow {
                 boundsBehavior: Flickable.StopAtBounds
                 property real zoom: 0
                 readonly property real gap: Math.max(10,Math.min(20,(height-10-18*strips.count)/Math.max(1,strips.count-1)))
-                // Short excerpts need room for the number and drag handle even at low zoom.
+                // Keep the drag handle usable even at low zoom.
                 readonly property real fit: {
                     const rows = backend.rows
                     const available = height-10-gap*Math.max(0,rows.length-1)
-                    let high = Math.min(1,(width-180)/Math.max(1,win.maxWidth))
+                    let high = Math.min(1,(width-180)/Math.max(1,cardWidth))
                     if (rows.length*18 > available)
                         return Math.min(high,18/Math.max(1,...rows.map(r => r.slice.height)))
                     let low = 0
@@ -351,7 +351,8 @@ ApplicationWindow {
                     return low > 0.99999 ? 1 : low
                 }
                 readonly property real ratio: zoom || fit
-                readonly property real paperWidth: Math.max(1,win.maxWidth*ratio)
+                readonly property real cardWidth: backend.rows[0]?.slice.width ?? 0
+                readonly property real paperWidth: Math.max(1,cardWidth*ratio)
                 contentWidth: Math.max(width,paperWidth+180)
                 contentHeight: Math.max(height,stack.height+10)
                 ScrollBar.vertical: ScrollBar {}
@@ -520,7 +521,7 @@ ApplicationWindow {
                                 readonly property int index: slot.index
                                 readonly property bool current: win.activeIndex === index
                                 readonly property bool held: slot.lifted && !preview.settling
-                                readonly property real corner: Math.max(Math.min(12,width/4,height/4),strips.count > 1 ? 18*preview.ratio : 0)
+                                readonly property real corner: Math.max(Math.min(12,width/4,height/4),18*preview.ratio)
                                 width: slot.width; height: slot.cardHeight
                                 x: held ? preview.dx : 0
                                 y: slot.inset + (held ? preview.dy : slot.offset)
@@ -553,18 +554,13 @@ ApplicationWindow {
                                     border.width: thickness; border.color: win.blue
                                     visible: row.current
                                 }
-                                Rectangle {
-                                    x: -42; anchors.verticalCenter: parent.verticalCenter
-                                    width: 22; height: 22; radius: 11; color: win.blue
-                                    Label { anchors.centerIn: parent; text: row.index+slot.shift+1; font.pixelSize: 12; font.weight: Font.DemiBold; color: "white" }
-                                }
                                 PickUp {
                                     objectName: "body"+row.index
                                     sourceIndex: row.index
-                                    anchors.fill: parent; anchors.leftMargin: -46
+                                    anchors.fill: parent; anchors.leftMargin: -14
                                 }
                                 Item {
-                                    x: -72; width: 28; height: Math.min(32,row.height+stack.spacing)
+                                    x: -42; width: 28; height: Math.min(32,row.height+stack.spacing)
                                     anchors.verticalCenter: parent.verticalCenter
                                     Action { anchors.centerIn: parent; symbol: "grip-vertical"; glyph: 16; tint: win.muted; width: 20; height: 20; focusPolicy: Qt.NoFocus }
                                     PickUp { objectName: "drag"+row.index; sourceIndex: row.index; anchors.fill: parent }

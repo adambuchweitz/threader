@@ -10,7 +10,7 @@ Merge overlaps checks the bottom of each screenshot against the top of the next.
 
 Auto crop samples the edges of each screenshot and trims blank space around visible content. It runs locally without OCR or a model. Screenshots with varied edges keep their full frame. Turn off Auto crop to keep all original borders.
 
-Threader left-aligns the results at their original scale, pads them to the widest block and adds a 20 px outer margin. Multi-image exports have rounded cards on a light blue canvas with a centered vertical connector across each 32 px gap. The most common background fills each card. Auto crop harmonizes similar background colors and preserves contrasting ones for readability.
+Threader left-aligns the results at their original scale, pads them to the widest block and leaves 20 px around the content inside each card. Saved PNGs and clipboard images have rounded cards with soft shadows on a light blue canvas. The 32 px outer margin matches the gaps between cards, each crossed by a centered vertical connector. The most common background fills each card. Auto crop harmonizes similar background colors and preserves contrasting ones for readability.
 
 The input total and output canvas each have a 100 megapixel limit. Export uses 8-bit RGBA. Files stay local. The selection lasts until you close the window.
 
