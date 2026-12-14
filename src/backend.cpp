@@ -39,6 +39,21 @@ void Backend::refresh() {
         if (shots.size() == 10) break;
     }
     emit refreshed();
+    auto job = new QFutureWatcher<QVariantMap>(this);
+    connect(job, &QFutureWatcher<QVariantMap>::finished, this, [this,job,id=++revision] {
+        job->deleteLater();
+        if (id != revision) return;
+        lines = job->result();
+        emit linesChanged();
+    });
+    job->setFuture(QtConcurrent::run([files=shots] {
+        QVariantMap result;
+        for (const auto &shot : files) {
+            auto url = shot.toMap()["url"].toUrl();
+            result.insert(url.toString(), countLines(url));
+        }
+        return result;
+    }));
 }
 
 QVariantList Backend::rows() const {
@@ -48,7 +63,8 @@ QVariantList Backend::rows() const {
     return list;
 }
 
-void Backend::arrange(const QList<QUrl> &urls, bool autoCrop) {
+void Backend::arrange(const QList<QUrl> &urls, bool autoCrop, bool mergeRows) {
+    merge = mergeRows;
     selection = urls;
     crop = autoCrop;
     if (rendering) return;
@@ -62,12 +78,12 @@ void Backend::arrange(const QList<QUrl> &urls, bool autoCrop) {
     emit busyChanged();
     auto job = new QFutureWatcher<Composition>(this);
     auto lock = std::make_shared<QEventLoopLocker>();
-    connect(job, &QFutureWatcher<Composition>::finished, this, [this, job, urls, autoCrop, lock] {
+    connect(job, &QFutureWatcher<Composition>::finished, this, [this, job, urls, autoCrop, mergeRows, lock] {
         job->deleteLater();
         rendering = false;
         // Coalesce rapid clicks into one new render of the latest selection.
-        if (selection != urls || crop != autoCrop) {
-            arrange(selection, crop);
+        if (selection != urls || crop != autoCrop || merge != mergeRows) {
+            arrange(selection, crop, merge);
             return;
         }
         current = job->result();
@@ -75,7 +91,7 @@ void Backend::arrange(const QList<QUrl> &urls, bool autoCrop) {
         emit busyChanged();
         if (!current.error.isEmpty()) emit message(current.error);
     });
-    job->setFuture(QtConcurrent::run(compose, urls, autoCrop));
+    job->setFuture(QtConcurrent::run(compose, urls, autoCrop, mergeRows));
 }
 
 void Backend::output(bool save) {

@@ -9,7 +9,8 @@ struct Composition {
     QString error;
 };
 
-Composition compose(const QList<QUrl> &urls, bool crop);
+Composition compose(const QList<QUrl> &urls, bool crop, bool merge = false);
+int countLines(const QUrl &url);
 
 // Each row references the same full-resolution pixels that go to the clipboard.
 class ThreadSlice : public QQuickPaintedItem {

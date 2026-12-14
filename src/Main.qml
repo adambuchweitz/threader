@@ -12,13 +12,24 @@ ApplicationWindow {
     minimumHeight: 460
     visible: true
     title: "Threader"
-    color: theme.background
-
-    Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.accent: theme.accent
-    Material.background: theme.background
-    Material.foreground: theme.foreground
-
+    readonly property color ink: "#172235"
+    readonly property color muted: "#586579"
+    readonly property color blue: "#1962f6"
+    readonly property color line: "#dce2ec"
+    readonly property bool compact: width < 940
+    readonly property bool narrow: width < 800
+    FontLoader { id: geist; source: "qrc:/fonts/Geist-Variable.ttf" }
+    FontLoader { id: mono; source: "qrc:/fonts/GeistMono-Variable.ttf" }
+    font.family: geist.name
+    font.pixelSize: 14
+    color: "#ffffff"
+    Material.theme: Material.Light
+    Material.foreground: ink
+    Material.background: "#ffffff"
+    Material.accent: blue
+    property string activeUrl: ""
+    readonly property int activeIndex: selected.findIndex(s => String(s.url) === activeUrl)
+    function activate(i) { activeUrl = i >= 0 && i < selected.length ? String(selected[i].url) : "" }
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
     Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
@@ -29,10 +40,11 @@ ApplicationWindow {
     property var future: []
     readonly property int maxWidth: backend.dimensions.width
     readonly property int totalHeight: backend.dimensions.height
-    function arrange() { backend.arrange(selected.map(s => s.url), autoCrop.checked) }
-    onSelectedChanged: arrange()
-    readonly property color wash: Qt.alpha(theme.foreground, 0.055)
-    readonly property color line: Qt.alpha(theme.foreground, 0.14)
+    function arrange() { backend.arrange(selected.map(s => s.url), autoCrop.checked, merge.checked) }
+    onSelectedChanged: {
+        if (activeIndex < 0) activate(selected.length-1)
+        arrange()
+    }
     function change(list) {
         history = history.concat([selected])
         future = []
@@ -43,9 +55,11 @@ ApplicationWindow {
     }
     function toggle(shot) {
         const i = position(shot)
+        if (i < 0) activeUrl = String(shot.url)
         change(i < 0 ? selected.concat([shot]) : selected.filter((s,j) => i !== j))
     }
     function move(i, delta) {
+        activate(i)
         const list = selected.slice()
         list.splice(i+delta, 0, list.splice(i,1)[0])
         change(list)
@@ -66,6 +80,7 @@ ApplicationWindow {
     Shortcut { sequence: "0"; enabled: backend.recent.length > 9; onActivated: win.toggle(backend.recent[9]) }
     Shortcut { sequence: "F5"; onActivated: backend.refresh() }
     Shortcut {
+        id: undoKey
         sequence: "Ctrl+Z"
         enabled: win.history.length > 0
         onActivated: {
@@ -75,6 +90,7 @@ ApplicationWindow {
         }
     }
     Shortcut {
+        id: redoKey
         sequence: "Ctrl+Shift+Z"
         enabled: win.future.length > 0
         onActivated: {
@@ -84,218 +100,393 @@ ApplicationWindow {
         }
     }
 
-    component ActionButton: AbstractButton {
-        id: btn
-        property bool primary: false
-        implicitHeight: 36
-        implicitWidth: Math.max(32, caption.implicitWidth + 24)
-        opacity: enabled ? 1 : 0.38
+    component Action: Button {
+        id: action
+        property string symbol
+        property string hint
+        property color tint: win.ink
+        property color surface: "transparent"
+        property bool outlined: false
+        property int glyph: 18
+        implicitWidth: Math.max(32,implicitContentWidth + (text ? 16 : 0))
+        implicitHeight: 32
+        padding: 0
+        leftPadding: 0
+        rightPadding: 0
+        topPadding: 0
+        bottomPadding: 0
+        topInset: 0
+        bottomInset: 0
+        spacing: 9
+        flat: true
+        font.family: geist.name
+        font.pixelSize: 14
+        font.weight: Font.DemiBold
+        icon.source: symbol ? "qrc:/icons/" + symbol + ".svg" : ""
+        icon.width: glyph
+        icon.height: glyph
+        icon.color: enabled ? tint : "#b1b9c6"
+        Material.foreground: enabled ? tint : "#b1b9c6"
+        Accessible.name: hint || text
+        ToolTip.text: hint
+        ToolTip.delay: 550
+        ToolTip.visible: hovered && !!hint
         background: Rectangle {
-            color: btn.primary ? theme.accent : btn.hovered ? win.line : win.wash
-            border.color: btn.visualFocus ? theme.accent : "transparent"
-            radius: theme.radius
-            opacity: btn.down ? 0.65 : 1
-        }
-        contentItem: Label {
-            id: caption
-            text: btn.text
-            color: btn.primary ? theme.accentForeground : theme.foreground
-            font.weight: Font.DemiBold
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+            radius: 10
+            color: action.surface
+            border.color: action.visualFocus ? win.blue : action.outlined ? win.line : "transparent"
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: action.down ? "#210d2750" : action.hovered ? "#100d2750" : "transparent"
+            }
         }
     }
-    ColumnLayout {
+
+    component Toggle: AbstractButton {
+        id: toggle
+        checkable: true
+        checked: true
+        implicitHeight: 32
+        implicitWidth: label.implicitWidth + 53
+        onToggled: win.arrange()
+        contentItem: Row {
+            spacing: 18
+            Label { id: label; text: toggle.text; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 14 }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 35; height: 21; radius: 11
+                color: toggle.checked ? win.blue : "#a0acbe"
+                border.color: toggle.visualFocus ? win.ink : "transparent"
+                Rectangle {
+                    x: toggle.checked ? 17 : 3; y: 3; width: 15; height: 15; radius: 8
+                    color: "white"
+                    Behavior on x { NumberAnimation { duration: 100 } }
+                }
+            }
+        }
+    }
+
+    Item {
         anchors.fill: parent
-        spacing: 0
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
         RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: 16
-            spacing: 10
+            id: toolbar
+            anchors { left: parent.left; right: parent.right; margins: win.compact ? 12 : 24 }
+            height: 72
+            spacing: win.compact ? 5 : 12
             Image { source: "qrc:/threader.svg"; sourceSize: Qt.size(32,32) }
-            Label { text: "Threader"; font.pixelSize: 21; font.bold: true }
+            Label { text: "Threader"; font.pixelSize: 23; font.bold: true; visible: !win.narrow }
+            Rectangle { Layout.leftMargin: 12; Layout.preferredWidth: 1; Layout.preferredHeight: 24; color: win.line }
+            Action { objectName: "undo"; symbol: "undo-2"; glyph: 20; hint: qsTr("Undo"); enabled: undoKey.enabled; onClicked: undoKey.activated() }
+            Action { objectName: "redo"; symbol: "redo-2"; glyph: 20; hint: qsTr("Redo"); enabled: redoKey.enabled; onClicked: redoKey.activated() }
+            Action { symbol: "keyboard"; glyph: 22; tint: win.muted; Layout.leftMargin: 10; hint: qsTr("Show or hide the shortcuts"); onClicked: help.open() }
             Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.rightMargin: win.compact ? 0 : 26
+                font.family: mono.name; font.pixelSize: 13
+                color: win.muted
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignRight
-                opacity: 0.7
                 text: win.totalHeight ? win.maxWidth + " × " + win.totalHeight + " px" : ""
             }
-            ActionButton { text: "?"; onClicked: help.open() }
-            ActionButton {
-                text: qsTr("Save PNG")
+            Action {
+                text: qsTr("Save PNG"); symbol: "download"; outlined: true
+                Layout.preferredWidth: Math.max(122,implicitWidth); Layout.preferredHeight: 40
                 enabled: win.totalHeight > 0 && !backend.busy
                 onClicked: win.output(true)
             }
-            ActionButton {
-                text: backend.busy ? "…" : qsTr("Copy image")
-                primary: true
+            Action {
+                text: qsTr("Copy image"); symbol: "copy"; tint: "white"
+                surface: enabled ? win.blue : "#dce2ec"
+                Layout.preferredWidth: Math.max(143,implicitWidth); Layout.preferredHeight: 40
                 enabled: win.totalHeight > 0 && !backend.busy
                 onClicked: win.output(false)
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 0
-            ColumnLayout {
-                Layout.preferredWidth: Math.min(460, win.width * 0.41)
-                Layout.maximumWidth: Math.min(460, win.width * 0.41)
-                Layout.fillHeight: true
-                Layout.margins: 16
-                spacing: 12
-                RowLayout {
-                    Label { text: qsTr("Recent screenshots"); font.bold: true; Layout.fillWidth: true }
-                    ActionButton { text: "↻"; Accessible.name: qsTr("Refresh"); onClicked: backend.refresh() }
-                }
-                GridLayout {
-                    columns: 2
-                    columnSpacing: 10
-                    rowSpacing: 10
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Repeater {
-                        model: 10
-                        delegate: AbstractButton {
-                            id: tile
-                            required property int index
-                            objectName: "shot" + index
-                            readonly property var shot: backend.recent[index] || null
-                            readonly property int order: shot ? win.position(shot) : -1
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.preferredWidth: 1
-                            Layout.preferredHeight: 1
-                            enabled: !!shot
-                            opacity: shot ? 1 : 0
-                            onClicked: win.toggle(shot)
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.RightButton
-                                onPressed: win.inspecting = tile.shot.url
-                                onReleased: win.inspecting = ""
-                                onCanceled: win.inspecting = ""
-                            }
-                            ToolTip.delay: 650
-                            ToolTip.visible: hovered && !win.inspecting.toString()
-                            ToolTip.text: qsTr("Hold right click to enlarge")
-                            background: Rectangle {
-                                color: tile.hovered ? win.line : win.wash
-                                radius: theme.radius
-                                border.width: tile.order >= 0 || tile.visualFocus ? 2 : 1
-                                border.color: border.width === 2 ? theme.accent : win.line
-                            }
-                            Image {
-                                anchors.fill: parent
-                                anchors.margins: 5
-                                anchors.bottomMargin: 23
-                                source: tile.shot ? tile.shot.url : ""
-                                asynchronous: true
-                                sourceSize.width: 440
-                                fillMode: Image.PreserveAspectFit
-                            }
-                            Label {
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 5
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                font.pixelSize: 11
-                                text: tile.shot ? Qt.formatDateTime(tile.shot.date,"MMM d  ·  HH:mm:ss") : ""
-                            }
-                            Rectangle {
-                                visible: tile.order >= 0
-                                anchors { top: parent.top; right: parent.right; margins: 6 }
-                                width: 24; height: 24; radius: 12
-                                color: theme.accent
-                                Label { anchors.centerIn: parent; color: theme.accentForeground; font.bold: true; text: tile.order+1 }
-                            }
+        Rectangle { y: 72; width: parent.width; height: 1; color: win.line }
+        Item {
+            id: sidebar
+            anchors { top: toolbar.bottom; bottom: parent.bottom; left: parent.left }
+            width: 200
+            Label {
+                x: 14; y: 20; width: 151; height: 20
+                text: qsTr("Recent screenshots")
+                font.pixelSize: 15; font.bold: true
+                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 11
+                verticalAlignment: Text.AlignVCenter
+            }
+            Action { x: 161; y: 15; symbol: "refresh-cw"; glyph: 15; tint: win.muted; hint: qsTr("Refresh"); onClicked: backend.refresh() }
+            ListView {
+                id: gallery
+                x: 12
+                anchors { top: parent.top; topMargin: 58; bottom: sideFooter.top; bottomMargin: 8 }
+                width: parent.width - 12
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                spacing: 5
+                model: backend.recent
+                ScrollBar.vertical: ScrollBar {}
+                delegate: AbstractButton {
+                    id: tile
+                    required property int index
+                    required property var modelData
+                    objectName: "shot" + index
+                    readonly property int order: win.position(modelData)
+                    readonly property int lines: backend.lines[String(modelData.url)] || 0
+                    width: 176; height: 51
+                    onClicked: win.toggle(modelData)
+                    background: Rectangle {
+                        radius: 6
+                        color: tile.order >= 0 && tile.order === win.activeIndex ? "#dfebff" : tile.hovered ? "#eaf0fa" : tile.order >= 0 ? "#f5f7fb" : "white"
+                        border.color: tile.visualFocus ? win.blue : "transparent"
+                    }
+                    Rectangle {
+                        x: 5; y: 4; width: 79; height: 43; radius: 5
+                        color: tile.order >= 0 ? "#dbe7ff" : "#f1f4f8"
+                        border.color: tile.order >= 0 ? win.blue : win.line
+                        border.width: tile.order >= 0 ? 1.5 : 1
+                        Image {
+                            anchors.fill: parent; anchors.margins: 2
+                            source: tile.modelData.url
+                            sourceSize.width: 180
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectFit
                         }
+                    }
+                    Label { x: 96; y: 6; text: Qt.formatTime(tile.modelData.date,"h:mm AP"); font.weight: Font.DemiBold; font.pixelSize: 14 }
+                    Label {
+                        x: 96; y: 26; color: win.muted; font.pixelSize: 12
+                        text: tile.lines ? qsTr("%Ln lines","",tile.lines) : tile.modelData.h + " px"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onPressed: win.inspecting = tile.modelData.url
+                        onReleased: win.inspecting = ""
+                        onCanceled: win.inspecting = ""
                     }
                 }
                 Label {
-                    visible: !backend.recent.length
-                    Layout.fillWidth: true
+                    visible: !gallery.count
+                    width: parent.width; padding: 14
                     wrapMode: Text.Wrap
                     text: qsTr("No images in Pictures/Screenshots")
                 }
             }
-            Rectangle { implicitWidth: 1; Layout.fillHeight: true; color: win.line }
             Rectangle {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                color: win.wash
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    spacing: 12
-                    RowLayout {
-                        Label { text: qsTr("Thread") + "  ·  " + win.selected.length; font.bold: true; Layout.fillWidth: true }
-                        ActionButton { text: qsTr("Reverse"); enabled: win.selected.length > 1; onClicked: win.change(win.selected.slice().reverse()) }
-                        ActionButton { text: qsTr("Clear"); enabled: win.selected.length > 0; onClicked: win.change([]) }
+                id: sideFooter
+                anchors.bottom: parent.bottom; width: parent.width; height: 62
+                color: "white"
+                Rectangle { width: parent.width; height: 1; color: win.line }
+                Label {
+                    anchors.centerIn: parent; width: parent.width - 30
+                    font.pixelSize: 13; color: win.muted; wrapMode: Text.Wrap
+                    text: qsTr("Hold right-click to inspect")
+                }
+            }
+        }
+        Rectangle {
+            id: board
+            anchors { left: sidebar.right; right: parent.right; top: toolbar.bottom; topMargin: 1; bottom: parent.bottom }
+            color: "#eef3f9"
+            readonly property bool wrapped: actions.width + options.width + 65 > width
+            Canvas {
+                anchors.fill: parent
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0,0,width,height)
+                    ctx.fillStyle = "#cad6e6"
+                    for (let y = height/2 % 32; y < height; y+=32)
+                        for (let x = width/2 % 32; x < width; x+=32)
+                            ctx.fillRect(x,y,1.2,1.2)
+                }
+            }
+            Row {
+                id: actions
+                x: 24; y: 16; spacing: 12
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("%1 selected").arg(win.selected.length)
+                    font.pixelSize: 16; font.bold: true
+                }
+                Action { text: qsTr("Clear"); tint: win.muted; font.weight: Font.Medium; enabled: win.selected.length > 0; onClicked: win.change([]) }
+                Action {
+                    text: qsTr("Reverse"); symbol: "arrow-down-up"; glyph: 17; font.weight: Font.Medium
+                    enabled: win.selected.length > 1; onClicked: win.change(win.selected.slice().reverse())
+                }
+            }
+            Row {
+                id: options
+                x: board.wrapped ? 24 : parent.width - width - 24
+                y: board.wrapped ? 52 : 16; spacing: 26
+                Toggle { id: autoCrop; objectName: "autoCrop"; text: qsTr("Auto crop") }
+                Toggle { id: merge; objectName: "merge"; text: qsTr("Merge overlaps") }
+            }
+            Flickable {
+                id: preview
+                objectName: "preview"
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: options.bottom; bottomMargin: 8 }
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                property real zoom: 0
+                // Short excerpts need room for the number and drag handle even at low zoom.
+                readonly property real fit: {
+                    const rows = backend.rows
+                    const available = height-8-5*Math.max(0,rows.length-1)
+                    let high = Math.min(1,(width-180)/Math.max(1,win.maxWidth))
+                    if (rows.length*18 > available)
+                        return Math.min(high,18/Math.max(1,...rows.map(r => r.slice.height)))
+                    let low = 0
+                    for (let step=0;step<18;step++) {
+                        const mid = (high+low)/2
+                        const needed = rows.reduce((h,r) => h+Math.max(18,r.slice.height*mid),0)
+                        if (needed > available) high = mid
+                        else low = mid
                     }
-                    CheckBox {
-                        id: autoCrop
-                        objectName: "autoCrop"
-                        text: qsTr("Auto crop")
-                        checked: true
-                        onToggled: win.arrange()
-                    }
-                    Flickable {
-                        id: preview
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        contentHeight: Math.max(height, stack.height)
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: ScrollBar {}
-                        Column {
-                            id: stack
-                            width: preview.width
-                            Repeater {
-                                model: backend.rows
-                                delegate: Item {
-                                    id: row
-                                    required property var modelData
-                                    required property int index
-                                    readonly property real ratio: Math.min(1, (width-88)/Math.max(1,win.maxWidth))
-                                    width: stack.width
-                                    height: modelData.slice.height * ratio
-                                    ThreadSlice {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: row.modelData.slice.width * row.ratio
-                                        height: parent.height
-                                        image: row.modelData.image
-                                        slice: row.modelData.slice
+                    return low > 0.99999 ? 1 : low
+                }
+                readonly property real ratio: zoom || fit
+                readonly property real paperWidth: Math.max(1,win.maxWidth*ratio)
+                contentWidth: Math.max(width,paperWidth+180)
+                contentHeight: Math.max(height,stack.height+6)
+                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.horizontal: ScrollBar {}
+                function resizeView(factor) {
+                    const cx = (contentX+width/2)/contentWidth
+                    const cy = (contentY+height/2)/contentHeight
+                    zoom = factor ? Math.min(3,Math.max(0.01,ratio*factor)) : 0
+                    Qt.callLater(() => {
+                        contentX = Math.max(0,Math.min(contentWidth-width,cx*contentWidth-width/2))
+                        contentY = Math.max(0,Math.min(contentHeight-height,cy*contentHeight-height/2))
+                    })
+                }
+                Column {
+                    id: stack
+                    width: preview.paperWidth
+                    x: (preview.contentWidth-width)/2
+                    y: Math.max(3,(preview.height-height)/2)
+                    spacing: 5
+                    Repeater {
+                        id: strips
+                        model: backend.rows
+                        delegate: Item {
+                            id: row
+                            required property var modelData
+                            required property int index
+                            readonly property bool current: win.activeIndex === index
+                            width: stack.width
+                            height: Math.max(18,modelData.slice.height*preview.ratio)
+                            z: current ? 2 : 1
+                            Rectangle {
+                                visible: row.index > 0
+                                width: 1.2; height: 5; y: -5; x: parent.width/2
+                                color: "#344260"
+                            }
+                            Rectangle {
+                                x: -1; y: 0; width: parent.width+2; height: parent.height+2
+                                radius: 4; color: "#180f233c"
+                            }
+                            ThreadSlice {
+                                width: parent.width
+                                height: row.modelData.slice.height*preview.ratio
+                                anchors.centerIn: parent
+                                image: row.modelData.image
+                                slice: row.modelData.slice
+                            }
+                            Rectangle {
+                                anchors.fill: parent; anchors.margins: -1
+                                radius: 4; color: "transparent"
+                                border.width: 2; border.color: win.blue
+                                visible: row.current
+                            }
+                            Rectangle {
+                                x: -42; anchors.verticalCenter: parent.verticalCenter
+                                width: 22; height: 22; radius: 11; color: win.blue
+                                Label { anchors.centerIn: parent; text: row.index+1; font.pixelSize: 12; font.weight: Font.DemiBold; color: "white" }
+                            }
+                            MouseArea {
+                                anchors.fill: parent; anchors.leftMargin: -46
+                                onClicked: win.activate(row.index)
+                            }
+                            Item {
+                                x: -72; width: 28; height: Math.min(32,row.height+5)
+                                anchors.verticalCenter: parent.verticalCenter
+                                Action { anchors.centerIn: parent; symbol: "grip-vertical"; glyph: 16; tint: win.muted; width: 20; height: 20; focusPolicy: Qt.NoFocus }
+                                MouseArea {
+                                    id: drag
+                                    objectName: "drag" + row.index
+                                    anchors.fill: parent
+                                    preventStealing: true
+                                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                    property int targetIndex
+                                    onPressed: { win.activate(row.index); targetIndex = row.index }
+                                    onPositionChanged: mouse => {
+                                        const point = mapToItem(stack,mouse.x,mouse.y)
+                                        for (let i=0;i<strips.count;i++) {
+                                            const other = strips.itemAt(i)
+                                            if (point.y <= other.y+other.height+2 || i===strips.count-1) {
+                                                targetIndex = i
+                                                break
+                                            }
+                                        }
                                     }
-                                    Label { x: 6; anchors.verticalCenter: parent.verticalCenter; text: row.index+1; font.bold: true }
-                                    Column {
-                                        anchors.right: parent.right
-                                        anchors.rightMargin: 6
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: row.height >= 62
-                                        spacing: 2
-                                        ActionButton { width: 30; height: 28; text: "↑"; enabled: row.index > 0; onClicked: win.move(row.index,-1) }
-                                        ActionButton { width: 30; height: 28; text: "↓"; enabled: row.index < win.selected.length-1; onClicked: win.move(row.index,1) }
-                                    }
+                                    onReleased: if (targetIndex !== row.index) win.move(row.index,targetIndex-row.index)
                                 }
                             }
-                        }
-                        Column {
-                            visible: !win.selected.length
-                            anchors.centerIn: parent
-                            width: parent.width - 20
-                            spacing: 10
-                            Image { source: "qrc:/threader.svg"; sourceSize: Qt.size(56,56); anchors.horizontalCenter: parent.horizontalCenter }
-                            Label { text: qsTr("Select screenshots in reading order"); width: parent.width; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; font.bold: true }
-                            Label { text: qsTr("Click again to remove one."); width: parent.width; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; opacity: 0.7 }
+                            Rectangle {
+                                visible: drag.pressed && drag.targetIndex !== row.index
+                                color: win.blue; width: row.width; height: 3
+                                y: {
+                                    if (!visible) return 0
+                                    const target = strips.itemAt(drag.targetIndex)
+                                    return target.y-row.y+(drag.targetIndex > row.index ? target.height+1 : -4)
+                                }
+                            }
+                            Rectangle {
+                                visible: row.current && strips.count > 1
+                                x: row.width+20
+                                y: Math.max(-row.y,Math.min(row.height/2-32,stack.height-row.y-64))
+                                width: 33; height: 64; radius: 10; color: "white"; border.color: win.line
+                                Action { objectName: "up"+row.index; symbol: "arrow-up"; glyph: 16; enabled: row.index > 0; onClicked: win.move(row.index,-1) }
+                                Action { objectName: "down"+row.index; y: 32; symbol: "arrow-down"; glyph: 16; enabled: row.index+1 < strips.count; onClicked: win.move(row.index,1) }
+                            }
                         }
                     }
                 }
             }
+            Column {
+                anchors.centerIn: parent
+                spacing: 8
+                visible: !win.selected.length
+                Label { text: qsTr("Select screenshots in reading order"); font.bold: true; font.pixelSize: 16 }
+                Label { text: qsTr("Click again to remove one."); color: win.muted; anchors.horizontalCenter: parent.horizontalCenter }
+            }
+            Rectangle {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 14; bottomMargin: 18 }
+                color: "#eeedf3fa"; radius: 10
+                visible: win.totalHeight > 0
+                width: zoomTools.width; height: 34
+                Row {
+                    id: zoomTools
+                    spacing: 4
+                    Action { symbol: "minus"; tint: win.muted; hint: qsTr("Zoom out"); onClicked: preview.resizeView(0.8) }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: win.muted; font.family: mono.name; font.weight: Font.Medium
+                        text: Math.round(preview.ratio*100) + "%"
+                    }
+                    Action { objectName: "zoomIn"; symbol: "plus"; tint: win.muted; hint: qsTr("Zoom in"); onClicked: preview.resizeView(1.25) }
+                    Action { objectName: "fit"; symbol: "scan"; tint: win.muted; hint: qsTr("Zoom to fit"); onClicked: preview.resizeView(0) }
+                }
+            }
         }
     }
+    Shortcut { sequence: "Ctrl++"; onActivated: preview.resizeView(1.25) }
+    Shortcut { sequence: "Ctrl+-"; onActivated: preview.resizeView(0.8) }
+    Shortcut { sequence: "Ctrl+0"; onActivated: preview.resizeView(0) }
     Rectangle {
         anchors.fill: parent
         visible: win.inspecting.toString().length > 0
@@ -321,8 +512,8 @@ ApplicationWindow {
         width: Math.min(implicitWidth,win.width-32)
         wrapMode: Text.WrapAnywhere
         padding: 12
-        color: theme.background
-        background: Rectangle { color: theme.foreground; radius: theme.radius }
+        color: "#ffffff"
+        background: Rectangle { color: win.ink; radius: 10 }
         Timer { id: timeout; interval: 4000; onTriggered: notice.text = "" }
     }
     Popup {
@@ -333,9 +524,9 @@ ApplicationWindow {
         focus: true
         padding: 24
         background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
-            radius: theme.radius
+            color: "#ffffff"
+            border.color: win.line
+            radius: 10
         }
 
         ColumnLayout {
@@ -352,6 +543,9 @@ ApplicationWindow {
                     { keys: "Ctrl+S", action: qsTr("Save PNG") },
                     { keys: "Ctrl+Z", action: qsTr("Undo") },
                     { keys: "Ctrl+Shift+Z", action: qsTr("Redo") },
+                    { keys: "Ctrl++", action: qsTr("Zoom in") },
+                    { keys: "Ctrl+-", action: qsTr("Zoom out") },
+                    { keys: "Ctrl+0", action: qsTr("Zoom to fit") },
                     { keys: "F5", action: qsTr("Refresh") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
@@ -363,7 +557,7 @@ ApplicationWindow {
                     Label {
                         Layout.preferredWidth: 110
                         text: modelData.keys
-                        color: theme.accent
+                        color: win.blue
                         font.bold: true
                     }
                     Label { text: modelData.action }

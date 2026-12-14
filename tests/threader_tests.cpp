@@ -232,6 +232,29 @@ private slots:
         }
     }
 
+    void onlyMergeMatchingRows() {
+        QTemporaryDir dir;
+        QImage scene(120,120,QImage::Format_RGB32);
+        scene.fill(Qt::white);
+        for (int start : {10,50,90})
+            for (int y = start; y < start+16; ++y)
+                for (int x = 10; x < 40+y%9; ++x)
+                    scene.setPixelColor(x,y,QColor(y,30,20));
+        QList<QUrl> urls;
+        for (int i = 0; i < 2; ++i) {
+            auto path = dir.filePath(QString::number(i)+".png");
+            QVERIFY(scene.copy(0,i*40,120,80).save(path));
+            urls << QUrl::fromLocalFile(path);
+            QCOMPARE(countLines(urls.last()),2);
+        }
+        QCOMPARE(compose(urls,true,false).image.height(),172);
+        const auto merged = compose(urls,true,true);
+        QCOMPARE(merged.image.height(),132);
+        QCOMPARE(merged.image.pixelColor(20,96),QColor(90,30,20));
+        std::reverse(urls.begin(),urls.end());
+        QCOMPARE(compose(urls,true,true).image.height(),172);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -464,6 +487,49 @@ private slots:
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         QTRY_COMPARE(done.size(), 1);
         QCOMPARE(QGuiApplication::clipboard()->image().pixelColor(0,0), QColor(Qt::blue));
+
+        shot.fill(Qt::red);
+        QVERIFY(shot.save(dir.filePath("second.png")));
+        backend.refresh();
+        QTRY_VERIFY(item(window->contentItem(), "shot1"));
+        auto point = [window](QString name) {
+            auto *control = item(window->contentItem(), name);
+            if (!control) return QPoint(-1,-1);
+            return control->mapToScene(control->boundingRect().center()).toPoint();
+        };
+        auto click = [&](QString name) {
+            QVERIFY(point(name).x() >= 0);
+            QTest::mouseClick(window, Qt::LeftButton, {}, point(name));
+        };
+        click("shot0");
+        QTRY_COMPARE(backend.rows().size(), 2);
+        QTRY_VERIFY(point("drag1").y() > point("drag0").y() + 100);
+        const QPoint from = point("drag1"), to = point("drag0");
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, to, 25);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QTRY_COMPARE(window->property("activeIndex").toInt(),0);
+        QTRY_COMPARE(backend.rows().size(), 2);
+        QCOMPARE(backend.rows().first().toMap()["image"].value<QImage>().pixelColor(20,20), QColor(Qt::red));
+        QTRY_VERIFY(point("down0").y() < window->height()/2+40);
+        click("down0");
+        QTRY_COMPARE(window->property("activeIndex").toInt(),1);
+        QTRY_COMPARE(backend.rows().size(), 2);
+        click("undo");
+        QTRY_COMPARE(window->property("activeIndex").toInt(),0);
+        click("redo");
+        QTRY_COMPARE(window->property("activeIndex").toInt(),1);
+        QTRY_VERIFY(!backend.busy());
+        auto *preview = item(window->contentItem(), "preview");
+        QVERIFY(preview);
+        QTRY_VERIFY(item(window->contentItem(),"zoomIn")->isVisible());
+        click("zoomIn");
+        QVERIFY(preview->property("zoom").toReal() > 1);
+        click("fit");
+        QCOMPARE(preview->property("zoom").toReal(),0.0);
+        click("merge");
+        QTRY_VERIFY(!backend.busy());
+        QVERIFY(!item(window->contentItem(),"merge")->property("checked").toBool());
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');

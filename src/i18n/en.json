@@ -1,12 +1,18 @@
 {
+  "%1 selected": "%1 selected",
+  "%Ln lines": {
+    "one": "%Ln line",
+    "other": "%Ln lines"
+  },
   "Auto crop": "Auto crop",
   "Cannot read %1": "Cannot read %1",
   "Clear": "Clear",
   "Click again to remove one.": "Click again to remove one.",
   "Copy image": "Copy image",
   "Could not save %1": "Could not save %1",
-  "Hold right click to enlarge": "Hold right click to enlarge",
+  "Hold right-click to inspect": "Hold right-click to inspect",
   "Image copied": "Image copied",
+  "Merge overlaps": "Merge overlaps",
   "No images in Pictures/Screenshots": "No images in Pictures/Screenshots",
   "Not enough memory.": "Not enough memory.",
   "Quit": "Quit",
@@ -19,6 +25,8 @@
   "Select fewer or smaller screenshots.": "Select fewer or smaller screenshots.",
   "Select screenshots in reading order": "Select screenshots in reading order",
   "Show or hide the shortcuts": "Show or hide the shortcuts",
-  "Thread": "Thread",
-  "Undo": "Undo"
+  "Undo": "Undo",
+  "Zoom in": "Zoom in",
+  "Zoom out": "Zoom out",
+  "Zoom to fit": "Zoom to fit"
 }

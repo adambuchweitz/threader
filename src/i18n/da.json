@@ -1,12 +1,18 @@
 {
+  "%1 selected": "%1 valgt",
+  "%Ln lines": {
+    "one": "%Ln linje",
+    "other": "%Ln linjer"
+  },
   "Auto crop": "Beskær automatisk",
   "Cannot read %1": "Kan ikke læse %1",
   "Clear": "Ryd",
   "Click again to remove one.": "Klik igen for at fjerne et billede.",
   "Copy image": "Kopiér billede",
   "Could not save %1": "Kunne ikke gemme %1",
-  "Hold right click to enlarge": "Hold højre museknap nede for at forstørre",
+  "Hold right-click to inspect": "Hold højre museknap nede for at se billedet",
   "Image copied": "Billede kopieret",
+  "Merge overlaps": "Flet overlap",
   "No images in Pictures/Screenshots": "Ingen billeder i Pictures/Screenshots",
   "Not enough memory.": "Ikke nok hukommelse.",
   "Quit": "Afslut",
@@ -19,6 +25,8 @@
   "Select fewer or smaller screenshots.": "Vælg færre eller mindre skærmbilleder.",
   "Select screenshots in reading order": "Vælg skærmbilleder i læserækkefølge",
   "Show or hide the shortcuts": "Vis eller skjul genvejene",
-  "Thread": "Tråd",
-  "Undo": "Fortryd"
+  "Undo": "Fortryd",
+  "Zoom in": "Zoom ind",
+  "Zoom out": "Zoom ud",
+  "Zoom to fit": "Tilpas visning"
 }

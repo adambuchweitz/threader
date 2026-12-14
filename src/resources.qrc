@@ -4,5 +4,22 @@
         <file alias="threader.svg">../share/threader.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
+        <file>fonts/Geist-Variable.ttf</file>
+        <file>fonts/GeistMono-Variable.ttf</file>
+        <file>fonts/LICENSE.txt</file>
+        <file>icons/LICENSE</file>
+        <file>icons/arrow-down-up.svg</file>
+        <file>icons/arrow-down.svg</file>
+        <file>icons/arrow-up.svg</file>
+        <file>icons/copy.svg</file>
+        <file>icons/download.svg</file>
+        <file>icons/grip-vertical.svg</file>
+        <file>icons/keyboard.svg</file>
+        <file>icons/minus.svg</file>
+        <file>icons/plus.svg</file>
+        <file>icons/redo-2.svg</file>
+        <file>icons/refresh-cw.svg</file>
+        <file>icons/scan.svg</file>
+        <file>icons/undo-2.svg</file>
     </qresource>
 </RCC>

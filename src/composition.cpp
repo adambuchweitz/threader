@@ -65,9 +65,62 @@ Shot analyze(QImage image, bool crop) {
     }
     return {image,bounds,paper,uniform};
 }
+
+// Ignore blank side margins when comparing captures made at different widths.
+QList<QByteArrayView> scanRows(const Shot &shot) {
+    QList<QByteArrayView> rows;
+    for (int y = shot.bounds.top(); y <= shot.bounds.bottom(); ++y) {
+        const auto line = reinterpret_cast<const QRgb *>(shot.image.constScanLine(y));
+        int a = shot.bounds.left(), b = shot.bounds.right();
+        while (a <= b && difference(line[a],shot.paper) <= 8) ++a;
+        while (b >= a && difference(line[b],shot.paper) <= 8) --b;
+        rows << QByteArrayView(reinterpret_cast<const char *>(line+a), (b-a+1)*4);
+    }
+    return rows;
 }
 
-Composition compose(const QList<QUrl> &urls, bool crop) {
+void mergeOverlap(const Shot &previous, Shot &next) {
+    if (!previous.uniform || !next.uniform || previous.paper != next.paper) return;
+    auto before = scanRows(previous);
+    auto after = scanRows(next);
+    while (!before.isEmpty() && before.last().isEmpty()) before.removeLast();
+    int start = 0;
+    while (start < after.size() && after[start].isEmpty()) ++start;
+    // Require a substantial, varied match. A shared divider alone is ambiguous.
+    for (int n = qMin(before.size(), after.size()-start); n >= 12; --n) {
+        int ink = 0, changes = 0;
+        int i = 0;
+        for (; i < n; ++i) {
+            auto row = after[start+i];
+            if (row != before[before.size()-n+i]) break;
+            if (!row.isEmpty()) ++ink;
+            if (i && row != after[start+i-1]) ++changes;
+        }
+        if (i != n || ink < 10 || changes < 6) continue;
+        int cut = start + n;
+        while (cut < after.size() && after[cut].isEmpty()) ++cut;
+        if (cut < after.size()) next.bounds.setTop(next.bounds.top()+cut);
+        return;
+    }
+}
+}
+
+int countLines(const QUrl &url) {
+    QImage image(url.toLocalFile());
+    if (image.isNull()) return 0;
+    auto shot = analyze(image,false);
+    if (!shot.uniform) return 0;
+    int count = 0, last = -10;
+    const auto rows = scanRows(shot);
+    for (int i = 0; i < rows.size(); ++i) {
+        if (rows[i].size() < 12) continue;
+        if (i-last > 3) ++count;
+        last = i;
+    }
+    return count;
+}
+
+Composition compose(const QList<QUrl> &urls, bool crop, bool merge) {
     QList<Shot> shots;
     int width = 0;
     qint64 height = 2*margin, pixels = 0;
@@ -83,6 +136,7 @@ Composition compose(const QList<QUrl> &urls, bool crop) {
         if (image.isNull() || image.size() != size)
             return {{},{},QObject::tr("Cannot read %1").arg(url.fileName())};
         Shot shot = analyze(image,crop);
+        if (merge && !shots.isEmpty()) mergeOverlap(shots.last(),shot);
         width = qMax(width, shot.bounds.width());
         height += shot.bounds.height() + (shots.isEmpty() ? 0 : gap);
         shots << shot;
