@@ -61,8 +61,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cmake --install build --prefix stage
+          lipo stage/Threader.app/Contents/MacOS/Threader -verify_arch arm64 x86_64
+          # Qt includes optional SQL drivers linked to databases absent on user machines.
+          mv "$QT_ROOT_DIR/plugins/sqldrivers" "$RUNNER_TEMP/sqldrivers"
           macdeployqt stage/Threader.app -qmldir=src -always-overwrite -codesign=-
-          lipo -verify_arch arm64 x86_64 stage/Threader.app/Contents/MacOS/Threader
+          codesign --verify --deep --strict stage/Threader.app
           python3 bin/smoke.py stage/Threader.app/Contents/MacOS/Threader
           mkdir dist
           ditto -c -k --keepParent stage/Threader.app dist/Threader-macOS-universal.zip
