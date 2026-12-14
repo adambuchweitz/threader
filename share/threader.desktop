@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Threader
+Comment=Stitch recent screenshots into one image
+Exec=threader
+Icon=threader
+Terminal=false
+Categories=Utility;
+StartupWMClass=threader
