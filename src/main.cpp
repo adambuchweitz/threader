@@ -33,6 +33,7 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
 
+    qmlRegisterType<ThreadSlice>("Threader", 1, 0, "ThreadSlice");
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);

@@ -41,72 +41,67 @@ void Backend::refresh() {
     emit refreshed();
 }
 
-QImage Backend::stitch(const QList<QUrl> &urls, QString &error) {
-    int width = 0;
-    qint64 height = 0;
-    QList<QSize> sizes;
-    for (const auto &url : urls) {
-        const auto size = QImageReader(url.toLocalFile()).size();
-        if (size.isEmpty()) {
-            error = tr("Cannot read %1").arg(url.fileName());
-            return {};
-        }
-        sizes << size;
-        width = qMax(width, size.width());
-        height += size.height();
-    }
-    if (!width || height > 100000000 / width) {
-        error = tr("Select fewer or smaller screenshots.");
-        return {};
-    }
-    QImage result(width, int(height), QImage::Format_ARGB32_Premultiplied);
-    if (result.isNull()) {
-        error = tr("Not enough memory.");
-        return {};
-    }
-    result.fill(Qt::transparent);
-    QPainter painter(&result);
-    int y = 0;
-    for (int i = 0; i < urls.size(); ++i) {
-        QImage image(urls[i].toLocalFile());
-        if (image.isNull() || image.size() != sizes[i]) {
-            error = tr("Cannot read %1").arg(urls[i].fileName());
-            return {};
-        }
-        image.setDevicePixelRatio(1);
-        painter.drawImage((width - image.width()) / 2, y, image);
-        y += image.height();
-    }
-    painter.end();
-    return result;
+QVariantList Backend::rows() const {
+    QVariantList list;
+    for (const QRect &rect : current.rows)
+        list << QVariantMap{{"image", current.image}, {"slice", rect}};
+    return list;
 }
 
-void Backend::output(const QList<QUrl> &urls, bool save) {
-    if (working || urls.isEmpty()) return;
+void Backend::arrange(const QList<QUrl> &urls, bool autoCrop) {
+    selection = urls;
+    crop = autoCrop;
+    if (rendering) return;
+    current = {};
+    emit rendered();
+    if (urls.isEmpty()) {
+        emit busyChanged();
+        return;
+    }
+    rendering = true;
+    emit busyChanged();
+    auto job = new QFutureWatcher<Composition>(this);
+    auto lock = std::make_shared<QEventLoopLocker>();
+    connect(job, &QFutureWatcher<Composition>::finished, this, [this, job, urls, autoCrop, lock] {
+        job->deleteLater();
+        rendering = false;
+        // Coalesce rapid clicks into one new render of the latest selection.
+        if (selection != urls || crop != autoCrop) {
+            arrange(selection, crop);
+            return;
+        }
+        current = job->result();
+        emit rendered();
+        emit busyChanged();
+        if (!current.error.isEmpty()) emit message(current.error);
+    });
+    job->setFuture(QtConcurrent::run(compose, urls, autoCrop));
+}
+
+void Backend::output(bool save) {
+    if (busy() || current.image.isNull()) return;
+    if (!save) {
+        QGuiApplication::clipboard()->setImage(current.image);
+        emit message(tr("Image copied"));
+        return;
+    }
     working = true;
     emit busyChanged();
-    using Result = QPair<QImage, QString>;
-    auto job = new QFutureWatcher<Result>(this);
+    auto job = new QFutureWatcher<QString>(this);
     auto lock = std::make_shared<QEventLoopLocker>();
-    connect(job, &QFutureWatcher<Result>::finished, this, [this, job, lock] {
-        const auto [image, status] = job->result();
-        if (!image.isNull()) QGuiApplication::clipboard()->setImage(image);
+    connect(job, &QFutureWatcher<QString>::finished, this, [this, job, lock] {
         working = false;
         emit busyChanged();
-        emit message(status);
+        emit message(job->result());
         job->deleteLater();
     });
-    job->setFuture(QtConcurrent::run([urls, save]() -> Result {
-        QString error;
-        const QImage image = stitch(urls, error);
-        if (image.isNull()) return {{}, error};
-        if (!save) return {image, tr("Image copied")};
+    job->setFuture(QtConcurrent::run([image = current.image]() {
         QDir dir(pictures() + "/Threads");
         const QString path = dir.filePath(QDateTime::currentDateTime().toString("'Thread-'yyyyMMdd-HHmmss-zzz'.png'"));
         QSaveFile file(path);
         file.setDirectWriteFallback(false);
         if (!dir.mkpath(".") || !file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit())
-            return {{}, tr("Could not save %1").arg(path)};
-        return {{}, tr("Saved %1").arg(path)};
+            return tr("Could not save %1").arg(path);
+        return tr("Saved %1").arg(path);
     }));
 }

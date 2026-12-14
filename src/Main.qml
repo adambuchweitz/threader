@@ -1,3 +1,4 @@
+import Threader 1.0
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -26,8 +27,10 @@ ApplicationWindow {
     property var selected: []
     property var history: []
     property var future: []
-    readonly property int maxWidth: selected.reduce((w,s) => Math.max(w,s.w), 0)
-    readonly property int totalHeight: selected.reduce((h,s) => h+s.h, 0)
+    readonly property int maxWidth: backend.dimensions.width
+    readonly property int totalHeight: backend.dimensions.height
+    function arrange() { backend.arrange(selected.map(s => s.url), autoCrop.checked) }
+    onSelectedChanged: arrange()
     readonly property color wash: Qt.alpha(theme.foreground, 0.055)
     readonly property color line: Qt.alpha(theme.foreground, 0.14)
     function change(list) {
@@ -47,7 +50,7 @@ ApplicationWindow {
         list.splice(i+delta, 0, list.splice(i,1)[0])
         change(list)
     }
-    function output(save) { backend.output(selected.map(s => s.url), save) }
+    function output(save) { backend.output(save) }
     Shortcut { sequence: "Ctrl+C"; onActivated: win.output(false) }
     Shortcut { sequence: "Ctrl+S"; onActivated: win.output(true) }
     Shortcut { sequence: "Space"; onActivated: win.output(false) }
@@ -118,18 +121,18 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignRight
                 opacity: 0.7
-                text: win.selected.length ? win.maxWidth + " × " + win.totalHeight + " px" : ""
+                text: win.totalHeight ? win.maxWidth + " × " + win.totalHeight + " px" : ""
             }
             ActionButton { text: "?"; onClicked: help.open() }
             ActionButton {
                 text: qsTr("Save PNG")
-                enabled: win.selected.length && !backend.busy
+                enabled: win.totalHeight > 0 && !backend.busy
                 onClicked: win.output(true)
             }
             ActionButton {
                 text: backend.busy ? "…" : qsTr("Copy image")
                 primary: true
-                enabled: win.selected.length && !backend.busy
+                enabled: win.totalHeight > 0 && !backend.busy
                 onClicked: win.output(false)
             }
         }
@@ -232,6 +235,13 @@ ApplicationWindow {
                         ActionButton { text: qsTr("Reverse"); enabled: win.selected.length > 1; onClicked: win.change(win.selected.slice().reverse()) }
                         ActionButton { text: qsTr("Clear"); enabled: win.selected.length > 0; onClicked: win.change([]) }
                     }
+                    CheckBox {
+                        id: autoCrop
+                        objectName: "autoCrop"
+                        text: qsTr("Auto crop")
+                        checked: true
+                        onToggled: win.arrange()
+                    }
                     Flickable {
                         id: preview
                         Layout.fillWidth: true
@@ -244,21 +254,20 @@ ApplicationWindow {
                             id: stack
                             width: preview.width
                             Repeater {
-                                model: win.selected
+                                model: backend.rows
                                 delegate: Item {
                                     id: row
                                     required property var modelData
                                     required property int index
                                     readonly property real ratio: Math.min(1, (width-88)/Math.max(1,win.maxWidth))
                                     width: stack.width
-                                    height: modelData.h * ratio
-                                    Image {
+                                    height: modelData.slice.height * ratio
+                                    ThreadSlice {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: row.modelData.w * row.ratio
+                                        width: row.modelData.slice.width * row.ratio
                                         height: parent.height
-                                        source: row.modelData.url
-                                        asynchronous: true
-                                        sourceSize.width: Math.min(row.modelData.w,1600)
+                                        image: row.modelData.image
+                                        slice: row.modelData.slice
                                     }
                                     Label { x: 6; anchors.verticalCenter: parent.verticalCenter; text: row.index+1; font.bold: true }
                                     Column {

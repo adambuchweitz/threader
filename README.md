@@ -4,7 +4,11 @@ Combine recent screenshots into one vertical image on Linux. Open Threader from 
 
 The gallery watches the Screenshots folder inside your XDG Pictures directory and shows the ten most recently modified PNG, JPEG or WebP files. Hold the right mouse button on a thumbnail to inspect it. Click a selection again to remove it. Use Reverse if you selected the newest first.
 
-Threader centers each image at its original pixel dimensions. Extra space is transparent. Export uses 8-bit RGBA and caps the canvas at 100 megapixels. Files stay local. The selection lasts until you close the window.
+Auto crop samples the edges of each screenshot and trims blank space around visible content. It runs locally without OCR or a model. Screenshots with varied edges keep their full frame. Turn off Auto crop to keep all original borders.
+
+Threader left-aligns the results at their original scale, pads them to the widest block and adds a 20 px outer margin. A short vertical line connects each pair across a 20 px gap. The most common background fills the canvas. Auto crop harmonizes similar background colors and preserves contrasting ones for readability.
+
+The input total and output canvas each have a 100 megapixel limit. Export uses 8-bit RGBA. Files stay local. The selection lasts until you close the window.
 
 | Key | Action |
 | --- | --- |

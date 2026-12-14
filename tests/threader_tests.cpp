@@ -1,3 +1,4 @@
+#include <QPainter>
 #include <QDir>
 #include <QClipboard>
 #include <QFile>
@@ -168,7 +169,10 @@ class ThreaderTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { QQuickStyle::setStyle("Material"); }
+    void initTestCase() {
+        QQuickStyle::setStyle("Material");
+        qmlRegisterType<ThreadSlice>("Threader", 1, 0, "ThreadSlice");
+    }
 
     void stackKeepsPixelsAndOrder() {
         QTemporaryDir dir;
@@ -185,16 +189,47 @@ private slots:
         Backend backend(dir.path());
         QCOMPARE(backend.recent().size(), 10);
         QCOMPARE(backend.recent().first().toMap()["url"].toUrl(), urls.last());
-        QString error;
-        auto result = Backend::stitch({urls[4], urls[2], urls[3]}, error);
-        QCOMPARE(result.size(), QSize(18,15));
-        QCOMPARE(result.pixelColor(0,0), QColor(4,0,0));
-        QCOMPARE(result.pixelColor(0,5).alpha(), 0);
-        QCOMPARE(result.pixelColor(2,5), QColor(2,0,0));
-        QCOMPARE(result.pixelColor(1,10), QColor(3,0,0));
+        auto result = compose({urls[4], urls[2], urls[3]}, false);
+        QCOMPARE(result.image.size(), QSize(58,95));
+        QCOMPARE(result.image.pixelColor(20,20), QColor(4,0,0));
+        QCOMPARE(result.image.pixelColor(20,45), QColor(2,0,0));
+        QCOMPARE(result.image.pixelColor(20,70), QColor(3,0,0));
         QVERIFY(QFile::remove(urls[2].toLocalFile()));
-        QVERIFY(Backend::stitch({urls[4], urls[2]}, error).isNull());
-        QVERIFY(!error.isEmpty());
+        QVERIFY(!compose({urls[4], urls[2]}, true).error.isEmpty());
+    }
+
+    void cropKeepsTextAligned() {
+        QTemporaryDir dir;
+        for (bool dark : {false,true}) {
+            const QColor paper = dark ? Qt::black : Qt::white;
+            const QColor ink = dark ? Qt::white : Qt::black;
+            QImage a(140,80,QImage::Format_RGB32);
+            a.fill(paper);
+            QPainter painter(&a);
+            painter.fillRect(17,20,70,12,ink);
+            painter.end();
+            QImage b(100,60,QImage::Format_RGB32);
+            b.fill(dark ? QColor(3,3,3) : QColor(252,252,252));
+            b.setPixelColor(9,0,ink);
+            b.setPixelColor(39,7,dark ? QColor(15,15,15) : QColor(240,240,240));
+            QVERIFY(a.save(dir.filePath("a.png")));
+            QVERIFY(b.save(dir.filePath("b.png")));
+            QList<QUrl> urls{QUrl::fromLocalFile(dir.filePath("a.png")),
+                             QUrl::fromLocalFile(dir.filePath("b.png"))};
+            auto result = compose(urls,true);
+            QCOMPARE(result.image.size(), QSize(110,80));
+            QCOMPARE(result.rows.size(), 2);
+            for (auto rect : result.rows) QCOMPARE(rect.width(),110);
+            QCOMPARE(result.image.pixelColor(19,20),paper);
+            QCOMPARE(result.image.pixelColor(20,20),ink);
+            QCOMPARE(result.image.pixelColor(89,31),ink);
+            QCOMPARE(result.image.pixelColor(20,52),ink);
+            QCOMPARE(result.image.pixelColor(21,53),paper);
+            QCOMPARE(result.image.pixelColor(50,59),b.pixelColor(39,7));
+            QVERIFY(result.image.pixelColor(25,42) != paper);
+            QCOMPARE(result.image.pixelColor(20,42),paper);
+            QCOMPARE(compose(urls,false).image.size(), QSize(180,200));
+        }
     }
 
     void themeFallsBack() {
@@ -420,11 +455,11 @@ private slots:
         QTest::mouseRelease(window, Qt::RightButton, {}, center);
         QVERIFY(window->property("inspecting").toUrl().isEmpty());
         QTest::mouseClick(window, Qt::LeftButton, {}, center);
-        QCOMPARE(window->property("totalHeight").toInt(), 100);
+        QTRY_COMPARE(window->property("totalHeight").toInt(), 140);
         QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(window->property("totalHeight").toInt(), 0);
         QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
-        QCOMPARE(window->property("totalHeight").toInt(), 100);
+        QTRY_COMPARE(window->property("totalHeight").toInt(), 140);
         QSignalSpy done(&backend, &Backend::message);
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         QTRY_COMPARE(done.size(), 1);
