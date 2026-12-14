@@ -8,6 +8,7 @@
 #include <QSettings>
 #endif
 #include <QEventLoopLocker>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QGuiApplication>
@@ -27,10 +28,11 @@ static QString screenshotFolder() {
     const auto overridePath = qEnvironmentVariable("THREADER_SCREENSHOTS");
     if (!overridePath.isEmpty()) return QDir::fromNativeSeparators(overridePath);
 #ifdef Q_OS_MACOS
-    QSettings capture("com.apple.screencapture", QString());
+    QSettings capture(QDir::homePath() + "/Library/Preferences/com.apple.screencapture.plist",
+                      QSettings::NativeFormat);
     auto location = capture.value("location").toString();
     if (location.startsWith("~/")) location.replace(0,1,QDir::homePath());
-    if (QDir::isAbsolutePath(location) && !location.isEmpty()) return location;
+    if (!location.isEmpty() && QDir::isAbsolutePath(location)) return location;
     return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
 #else
 #ifdef Q_OS_WIN
@@ -55,7 +57,10 @@ Backend::Backend(QString path)
     // Windows may create Screenshots only after the first capture.
     auto watch = [this, watcher] {
         const auto target = QDir(folder).exists() ? folder : QFileInfo(folder).absolutePath();
-        if (!watcher->directories().contains(target)) watcher->addPath(target);
+        const auto watched = watcher->directories();
+        if (watched.contains(target)) return;
+        if (!watched.isEmpty()) watcher->removePaths(watched);
+        watcher->addPath(target);
     };
     connect(watcher, &QFileSystemWatcher::directoryChanged, this, watch);
     watch();

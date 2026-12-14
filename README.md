@@ -1,8 +1,10 @@
 # Threader
 
-Combine recent screenshots into one vertical image on Linux. Open Threader from the app launcher. Select screenshots in reading order, then copy the result or save a PNG in `~/Pictures/Threads`.
+Combine recent screenshots into one vertical image on Linux, macOS or Windows. Select screenshots in reading order, then copy the result or save a PNG in the Threads folder under Pictures.
 
-The gallery watches the Screenshots folder inside your XDG Pictures directory and shows the ten most recently modified PNG, JPEG or WebP files. Hold the right mouse button on a thumbnail to inspect it. Click a selection again to remove it. Use Reverse if you selected the newest first.
+The gallery shows the ten most recently modified PNG, JPEG or WebP files. On Linux it watches Screenshots under your XDG Pictures directory. On Windows it uses the system Screenshots folder. On macOS it reads the screenshot save location and defaults to the Desktop. Set `THREADER_SCREENSHOTS` to an absolute folder path before launch to override discovery on any platform.
+
+Hold the right mouse button on a thumbnail to inspect it. Click a selection again to remove it. Use Reverse if you selected the newest first.
 
 The sidebar estimates line counts from horizontal bands of contrasting pixels. Where that fails, it shows the screenshot height. Drag a card or its dotted handle to reorder captures. Nearby cards slide aside as you move. Hold near the top or bottom to scroll. Press Escape to cancel, or select a card and use the arrows. The zoom controls only affect the preview.
 
@@ -13,6 +15,8 @@ Auto crop samples the edges of each screenshot and trims blank space around visi
 Threader left-aligns the results at their original scale, pads them to the widest block and leaves 20 px around the content inside each card. Saved PNGs and clipboard images have rounded cards with soft shadows on a light blue canvas. The 32 px outer margin matches the gaps between cards, each crossed by a centered vertical connector. The most common background fills each card. Auto crop harmonizes similar background colors and preserves contrasting ones for readability.
 
 The input total and output canvas each have a 100 megapixel limit. Export uses 8-bit RGBA. Files stay local. The selection lasts until you close the window.
+
+On macOS, use Command in place of Ctrl.
 
 | Key | Action |
 | --- | --- |
@@ -26,13 +30,25 @@ The input total and output canvas each have a 100 megapixel limit. Export uses 8
 | ? | Show shortcuts |
 | Q | Quit |
 
-## Build and install
+## Download a build
 
-Use a C++17 compiler, CMake, Qt 6 Base, Declarative, SVG and Wayland. Run the following from the repository.
+Open a successful [Desktop workflow run](https://github.com/adambuchweitz/threader/actions/workflows/desktop.yml) and download the artifact for your system. Extract the outer GitHub artifact archive first.
+
+- On Ubuntu 24.04 x86-64, run `sudo apt install ./Threader-ubuntu-amd64.deb` from the download directory.
+- On macOS, unzip the universal archive and move Threader.app to Applications. The bundle includes Apple Silicon and Intel code.
+- On Windows x64, extract the entire Windows zip and launch threader.exe alongside its DLLs and folders.
+
+These builds have no publisher certificate or Apple notarization. The OS may warn or block launch. Pushes to main, pull requests and manual runs build packages. Pushing a version tag such as `v0.1.0` publishes all three packages to GitHub Releases after every job passes.
+
+## Build from source
+
+Use CMake 3.21 or later, a C++17 compiler and Qt 6 with Base, Declarative, Quick Controls, SVG and image format plugins. Install the Qt platform plugin for your desktop. Run these commands from a shell with Qt on PATH and its prefix in CMAKE_PREFIX_PATH.
 
 ```sh
-bin/test
-cmake --install build --prefix ~/.local
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+cmake --install build --config Release --prefix stage
 ```
 
-Make sure `~/.local/bin` is on the launcher's PATH.
+For a Mac bundle run `macdeployqt stage/Threader.app -qmldir=src -codesign=-`. On Windows use `windeployqt --release --qmldir src --no-compiler-runtime stage/threader.exe` from a Visual Studio developer shell. On Linux, `bin/test` builds and runs the tests. Install locally with `cmake --install build --prefix ~/.local` and ensure `~/.local/bin` is on the launcher's PATH.

@@ -31,6 +31,7 @@ jobs:
         if: runner.os != 'Linux'
         with:
           version: '6.8.3'
+          modules: qtimageformats
           cache: true
       - name: Build
         shell: bash
@@ -70,8 +71,11 @@ jobs:
         run: |
           cmake --install build --config Release --prefix stage
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          windeployqt --release --qmldir src --compiler-runtime stage/threader.exe
+          windeployqt --release --qmldir src --no-compiler-runtime stage/threader.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in 'msvcp140.dll', 'vcruntime140.dll', 'imageformats/qwebp.dll') {
+            if (!(Test-Path "stage/$file")) { throw "Missing $file" }
+          }
           python bin/smoke.py stage/threader.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory dist

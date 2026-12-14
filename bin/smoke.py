@@ -11,10 +11,12 @@ for key in ("QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH", "LD_LIBRARY
             "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH"):
     env.pop(key, None)
 if os.name == "nt":
-    env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
+    env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
 with tempfile.TemporaryDirectory() as tmp:
     shot = Path(tmp) / "window.png"
-    env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
+    # Use the native platform plugin shipped by macdeployqt or windeployqt.
+    env["QT_QPA_PLATFORM"] = {"win32": "windows", "darwin": "cocoa"}.get(sys.platform, "offscreen")
+    env.update(QT_QUICK_BACKEND="software",
                OMARCHY_LOOK_SCREENSHOT=str(shot), THREADER_SCREENSHOTS=tmp)
     subprocess.run([app], env=env, cwd=tmp, timeout=30, check=True)
     if not shot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
