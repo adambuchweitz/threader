@@ -300,6 +300,7 @@ private slots:
         QVERIFY(theme.light());
     }
 
+#ifdef Q_OS_LINUX
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
         // The fake Hyprland lives outside the theme directory, whose changes
         // the Theme also follows.
@@ -342,6 +343,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
         QTRY_COMPARE(theme.radius(), 8);
     }
+
+#endif
 
     void translatorFallsBackToEnglish() {
         QTemporaryDir dir;
@@ -563,7 +566,7 @@ private slots:
         QVERIFY(!item(window->contentItem(),"merge")->property("checked").toBool());
 
         auto *help = window->findChild<QObject *>("help");
-        QTest::keyClick(window, '?');
+        QTest::keyClick(window, Qt::Key_Question);
         QTRY_VERIFY(help->property("opened").toBool());
         // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);

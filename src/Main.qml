@@ -274,7 +274,7 @@ ApplicationWindow {
                     visible: !gallery.count
                     width: parent.width; padding: 14
                     wrapMode: Text.Wrap
-                    text: qsTr("No images in Pictures/Screenshots")
+                    text: qsTr("No images in %1").arg(backend.folder)
                 }
             }
             Rectangle {
@@ -677,7 +677,7 @@ ApplicationWindow {
 
                     Label {
                         Layout.preferredWidth: 110
-                        text: modelData.keys
+                        text: Qt.platform.os === "osx" ? modelData.keys.replace("Ctrl+", "⌘") : modelData.keys
                         color: win.blue
                         font.bold: true
                     }

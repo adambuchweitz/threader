@@ -6,6 +6,7 @@
 
 class Backend : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString folder MEMBER folder CONSTANT)
     Q_PROPERTY(QVariantList recent READ recent NOTIFY refreshed)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QVariantMap lines MEMBER lines NOTIFY linesChanged)

@@ -1,0 +1,100 @@
+name: Desktop
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ubuntu Qt and QML modules
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-declarative-dev qt6-svg-dev \
+            qt6-image-formats-plugins qt6-wayland qml6-module-qtquick qml6-module-qtquick-window \
+            qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
+            qml6-module-qtqml-workerscript qml6-module-qtquick-shapes
+      - uses: jurplel/install-qt-action@v4
+        if: runner.os != 'Linux'
+        with:
+          version: '6.8.3'
+          cache: true
+      - name: Build
+        shell: bash
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then args+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"); fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${args[@]}"
+          cmake --build build --config Release --parallel 3
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          cmake --install build --prefix stage/usr
+          python3 bin/smoke.py stage/usr/bin/threader
+          mkdir -p stage/DEBIAN dist
+          cat > stage/DEBIAN/control <<END
+          Package: threader
+          Version: 0.1.0+${GITHUB_RUN_NUMBER}
+          Architecture: amd64
+          Maintainer: Adam Buchweitz <adambuchweitz@users.noreply.github.com>
+          Description: Stitch recent screenshots into a single image
+          Depends: libqt6quickcontrols2-6, libqt6svg6, qt6-qpa-plugins, qt6-image-formats-plugins, qt6-wayland, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-controls, qml6-module-qtquick-templates, qml6-module-qtquick-layouts, qml6-module-qtqml-workerscript, qml6-module-qtquick-shapes
+          END
+          dpkg-deb --root-owner-group --build stage dist/Threader-ubuntu-amd64.deb
+      - name: Package universal Mac app
+        if: runner.os == 'macOS'
+        run: |
+          cmake --install build --prefix stage
+          macdeployqt stage/Threader.app -qmldir=src -always-overwrite -codesign=-
+          lipo -verify_arch arm64 x86_64 stage/Threader.app/Contents/MacOS/Threader
+          python3 bin/smoke.py stage/Threader.app/Contents/MacOS/Threader
+          mkdir dist
+          ditto -c -k --keepParent stage/Threader.app dist/Threader-macOS-universal.zip
+      - name: Package Windows app
+        if: runner.os == 'Windows'
+        run: |
+          cmake --install build --config Release --prefix stage
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          windeployqt --release --qmldir src --compiler-runtime stage/threader.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python bin/smoke.py stage/threader.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory dist
+          Compress-Archive -Path stage/* -DestinationPath dist/Threader-Windows-x64.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Threader-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: Threader-*
+          merge-multiple: true
+          path: dist
+      - name: Publish all desktop packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

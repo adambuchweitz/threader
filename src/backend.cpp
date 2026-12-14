@@ -1,6 +1,12 @@
 #include "backend.h"
 #include <QClipboard>
 #include <QDir>
+#include <QDateTime>
+#ifdef Q_OS_WIN
+#include <shlobj.h>
+#elif defined(Q_OS_MACOS)
+#include <QSettings>
+#endif
 #include <QEventLoopLocker>
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
@@ -17,14 +23,42 @@ static QString pictures() {
     return QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
 }
 
+static QString screenshotFolder() {
+    const auto overridePath = qEnvironmentVariable("THREADER_SCREENSHOTS");
+    if (!overridePath.isEmpty()) return QDir::fromNativeSeparators(overridePath);
+#ifdef Q_OS_MACOS
+    QSettings capture("com.apple.screencapture", QString());
+    auto location = capture.value("location").toString();
+    if (location.startsWith("~/")) location.replace(0,1,QDir::homePath());
+    if (QDir::isAbsolutePath(location) && !location.isEmpty()) return location;
+    return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+#else
+#ifdef Q_OS_WIN
+    PWSTR path = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Screenshots, KF_FLAG_DONT_VERIFY, nullptr, &path))) {
+        const auto folder = QDir::fromNativeSeparators(QString::fromWCharArray(path));
+        CoTaskMemFree(path);
+        return folder;
+    }
+#endif
+    return pictures() + "/Screenshots";
+#endif
+}
+
 Backend::Backend(QString path)
-    : folder(path.isEmpty() ? pictures() + "/Screenshots" : path) {
+    : folder(path.isEmpty() ? screenshotFolder() : path) {
     auto watcher = new QFileSystemWatcher(this);
     auto timer = new QTimer(this);
     timer->setSingleShot(true);
     connect(watcher, &QFileSystemWatcher::directoryChanged, this, [timer] { timer->start(350); });
     connect(timer, &QTimer::timeout, this, &Backend::refresh);
-    watcher->addPath(folder);
+    // Windows may create Screenshots only after the first capture.
+    auto watch = [this, watcher] {
+        const auto target = QDir(folder).exists() ? folder : QFileInfo(folder).absolutePath();
+        if (!watcher->directories().contains(target)) watcher->addPath(target);
+    };
+    connect(watcher, &QFileSystemWatcher::directoryChanged, this, watch);
+    watch();
     refresh();
 }
 
