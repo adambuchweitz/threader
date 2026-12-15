@@ -112,6 +112,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
       - name: Package Arch Linux
+        shell: bash
         run: |
           if [[ "${GITHUB_REF_TYPE}" == tag && "${GITHUB_REF_NAME}" == v* ]]; then
             pkg_version="${GITHUB_REF_NAME#v}"
@@ -129,7 +130,7 @@ jobs:
           arch=('x86_64')
           url='https://github.com/adambuchweitz/threader'
           license=('MIT')
-          options=('!debug')
+          options=('docs' '!debug')
           depends=('hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-svg' 'qt6-wayland')
 
           package() {
@@ -139,6 +140,7 @@ jobs:
           chown -R builder:builder build pkgbuild
           su - builder -c "cd '${PWD}/pkgbuild' && PKGEXT='.pkg.tar.zst' makepkg -f --noconfirm"
           cp "pkgbuild/threader-${pkg_version}-1-x86_64.pkg.tar.zst" dist/Threader-arch-x86_64.pkg.tar.zst
+          sed -i '/^NoExtract/d' /etc/pacman.conf
           pacman -U --noconfirm dist/Threader-arch-x86_64.pkg.tar.zst
           python3 bin/smoke.py /usr/bin/threader
       - uses: actions/upload-artifact@v6
