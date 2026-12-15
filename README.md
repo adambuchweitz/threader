@@ -34,14 +34,14 @@ On macOS, use Command in place of Ctrl.
 
 ## Download a build
 
-Download the package for your system from [GitHub Releases](https://github.com/adambuchweitz/threader/releases/latest).
+Download the package for your system from [GitHub Releases](https://github.com/adambuchweitz-org/threader/releases/latest).
 
 - On Arch Linux x86-64, run `sudo pacman -U ./Threader-arch-x86_64.pkg.tar.zst` from the download directory.
 - On Ubuntu 24.04 x86-64, run `sudo apt install ./Threader-ubuntu-amd64.deb` from the download directory.
 - On macOS, unzip the universal archive and move Threader.app to Applications. The bundle includes Apple Silicon and Intel code.
 - On Windows x64, extract the entire Windows zip and launch threader.exe alongside its DLLs and folders.
 
-These builds have no publisher certificate or Apple notarization. The OS may warn or block launch. Untagged development builds are also available as artifacts on [Desktop workflow runs](https://github.com/adambuchweitz/threader/actions/workflows/desktop.yml) (extract the outer GitHub artifact archive first). Pushing a version tag such as `v0.1.0` publishes all four packages to GitHub Releases after every job passes.
+These builds have no publisher certificate or Apple notarization. The OS may warn or block launch. Untagged development builds are also available as artifacts on [Desktop workflow runs](https://github.com/adambuchweitz-org/threader/actions/workflows/desktop.yml) (extract the outer GitHub artifact archive first). Pushing a version tag such as `v0.1.0` publishes all four packages to GitHub Releases after every job passes.
 
 ## Build from source
 
@@ -69,7 +69,7 @@ The Windows and macOS downloads include Qt 6.8.3. Download the corresponding sou
 
 You may modify Qt, replace it with a compatible build and reverse engineer Threader to debug those changes. On Windows, replace the matching DLLs and plugins alongside the executable. On macOS, replace the frameworks and plugins under `Threader.app/Contents` in a local copy and re-sign it with `codesign --force --deep --sign - Threader.app`. You can also rebuild Threader against your own Qt installation.
 
-Each package includes `LGPL-3.0-only.txt`, `GPL-3.0-only.txt` and `Qt-third-party.txt` alongside this README in its license directory. The same files are available in the [source repository](https://github.com/adambuchweitz/threader/tree/main/licenses).
+Each package includes `LGPL-3.0-only.txt`, `GPL-3.0-only.txt` and `Qt-third-party.txt` alongside this README in its license directory. The same files are available in the [source repository](https://github.com/adambuchweitz-org/threader/tree/main/licenses).
 
 ## Licensing
 
