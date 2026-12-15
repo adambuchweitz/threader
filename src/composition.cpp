@@ -12,7 +12,10 @@ void ThreadSlice::paint(QPainter *painter) {
     painter->setRenderHint(QPainter::SmoothPixmapTransform);
     painter->setRenderHint(QPainter::Antialiasing);
     QPainterPath clip;
-    const qreal radius = qMin(12.0, qMin(width(), height()) / 4);
+    // Clip away the export canvas baked into the rounded corners on dark desktops.
+    if (slice.isEmpty()) return;
+    const qreal scaledCorner = 18.0 * width() / slice.width();
+    const qreal radius = qMax(scaledCorner, qMin(12.0, qMin(width(), height()) / 4));
     clip.addRoundedRect(boundingRect(), radius, radius);
     painter->setClipPath(clip);
     painter->drawImage(boundingRect(), image, slice);

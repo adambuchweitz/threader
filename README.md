@@ -6,6 +6,8 @@ The gallery shows the ten most recently modified PNG, JPEG or WebP files. On Lin
 
 Hold the right mouse button on a thumbnail to inspect it. Click a selection again to remove it. Use Reverse if you selected the newest first.
 
+On Omarchy, the editor follows live theme changes. Other desktops use the original light palette. The theme does not change the exported image.
+
 The sidebar estimates line counts from horizontal bands of contrasting pixels. Where that fails, it shows the screenshot height. Drag a card or its dotted handle to reorder captures. Nearby cards slide aside as you move. Hold near the top or bottom to scroll. Press Escape to cancel, or select a card and use the arrows. The zoom controls only affect the preview.
 
 Merge overlaps checks the bottom of each screenshot against the top of the next. It removes a matching run of pixel rows when enough detail matches and some new content remains. Turn it off to preserve repeated lines. Different scales, fonts or compression can prevent a match.
@@ -52,3 +54,12 @@ cmake --install build --config Release --prefix stage
 ```
 
 For a Mac bundle run `macdeployqt stage/Threader.app -qmldir=src -codesign=-`. On Windows use `windeployqt --release --qmldir src --no-compiler-runtime stage/threader.exe` from a Visual Studio developer shell. On Linux, `bin/test` builds and runs the tests. Install locally with `cmake --install build --prefix ~/.local` and ensure `~/.local/bin` is on the launcher's PATH.
+
+## Licensing
+
+Threader uses the [MIT License](LICENSE), including starter code from David Heinemeier Hansson’s Omarchy app templates.
+
+- Geist and Geist Mono by Vercel and basement.studio use the [SIL Open Font License 1.1](src/fonts/LICENSE.txt).
+- Lucide icons use the [ISC license, with MIT terms for icons derived from Cole Bemis’s Feather project](src/icons/LICENSE).
+
+The app includes these notices in `Licenses` beside the Windows executable, in `Threader.app/Contents/Resources/Licenses` on macOS, and under `share/doc/threader` on Linux.

@@ -12,21 +12,32 @@ ApplicationWindow {
     minimumHeight: 460
     visible: true
     title: "Threader"
-    readonly property color ink: "#172235"
-    readonly property color muted: "#586579"
-    readonly property color blue: "#1962f6"
-    readonly property color line: "#dce2ec"
+    readonly property bool themed: Qt.platform.os === "linux" && theme.available
+    readonly property color panel: themed ? theme.background : "#ffffff"
+    readonly property color ink: themed ? theme.foreground : "#172235"
+    readonly property color accent: themed ? theme.accent : "#1962f6"
+    readonly property color accentText: themed ? theme.accentForeground : "white"
+    function alpha(c, opacity) { return Qt.rgba(c.r, c.g, c.b, opacity) }
+    function shade(c, opacity) { return Qt.tint(panel, alpha(c, opacity)) }
+    readonly property color muted: themed ? shade(ink, 0.78) : "#586579"
+    readonly property color line: themed ? shade(ink, 0.22) : "#dce2ec"
+    readonly property color disabledInk: themed ? shade(ink, 0.48) : "#b1b9c6"
+    readonly property color canvasColor: themed ? shade(ink, 0.055) : "#eef3f9"
+    readonly property color dots: themed ? shade(ink, 0.22) : "#cad6e6"
+    readonly property color selectedTile: themed ? shade(accent, 0.22) : "#dfebff"
+    readonly property color hoveredTile: themed ? shade(ink, 0.10) : "#eaf0fa"
+    readonly property color includedTile: themed ? shade(accent, 0.08) : "#f5f7fb"
     readonly property bool compact: width < 940
     readonly property bool narrow: width < 800
     FontLoader { id: geist; source: "qrc:/fonts/Geist-Variable.ttf" }
     FontLoader { id: mono; source: "qrc:/fonts/GeistMono-Variable.ttf" }
     font.family: geist.name
     font.pixelSize: 14
-    color: "#ffffff"
-    Material.theme: Material.Light
+    color: win.panel
+    Material.theme: themed && !theme.light ? Material.Dark : Material.Light
     Material.foreground: ink
-    Material.background: "#ffffff"
-    Material.accent: blue
+    Material.background: panel
+    Material.accent: accent
     property string activeUrl: ""
     readonly property int activeIndex: selected.findIndex(s => String(s.url) === activeUrl)
     function activate(i) { activeUrl = i >= 0 && i < selected.length ? String(selected[i].url) : "" }
@@ -126,8 +137,8 @@ ApplicationWindow {
         icon.source: symbol ? "qrc:/icons/" + symbol + ".svg" : ""
         icon.width: glyph
         icon.height: glyph
-        icon.color: enabled ? tint : "#b1b9c6"
-        Material.foreground: enabled ? tint : "#b1b9c6"
+        icon.color: enabled ? tint : win.disabledInk
+        Material.foreground: enabled ? tint : win.disabledInk
         Accessible.name: hint || text
         ToolTip.text: hint
         ToolTip.delay: 550
@@ -135,11 +146,12 @@ ApplicationWindow {
         background: Rectangle {
             radius: 10
             color: action.surface
-            border.color: action.visualFocus ? win.blue : action.outlined ? win.line : "transparent"
+            border.color: action.visualFocus ? win.accent : action.outlined ? win.line : "transparent"
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
-                color: action.down ? "#210d2750" : action.hovered ? "#100d2750" : "transparent"
+                color: win.themed ? win.alpha(action.tint, action.down ? 0.13 : action.hovered ? 0.07 : 0)
+                                  : action.down ? "#210d2750" : action.hovered ? "#100d2750" : "transparent"
             }
         }
     }
@@ -157,11 +169,11 @@ ApplicationWindow {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 35; height: 21; radius: 11
-                color: toggle.checked ? win.blue : "#a0acbe"
+                color: toggle.checked ? win.accent : win.themed ? win.disabledInk : "#a0acbe"
                 border.color: toggle.visualFocus ? win.ink : "transparent"
                 Rectangle {
                     x: toggle.checked ? 17 : 3; y: 3; width: 15; height: 15; radius: 8
-                    color: "white"
+                    color: toggle.checked ? win.accentText : win.panel
                     Behavior on x { NumberAnimation { duration: 100 } }
                 }
             }
@@ -200,8 +212,8 @@ ApplicationWindow {
                 onClicked: win.output(true)
             }
             Action {
-                text: qsTr("Copy image"); symbol: "copy"; tint: "white"
-                surface: enabled ? win.blue : "#dce2ec"
+                text: qsTr("Copy image"); symbol: "copy"; tint: win.accentText
+                surface: enabled ? win.accent : win.line
                 Layout.preferredWidth: Math.max(143,implicitWidth); Layout.preferredHeight: 40
                 enabled: win.totalHeight > 0 && !backend.busy && !preview.reordering
                 onClicked: win.output(false)
@@ -241,13 +253,15 @@ ApplicationWindow {
                     onClicked: win.toggle(modelData)
                     background: Rectangle {
                         radius: 6
-                        color: tile.order >= 0 && tile.order === win.activeIndex ? "#dfebff" : tile.hovered ? "#eaf0fa" : tile.order >= 0 ? "#f5f7fb" : "white"
-                        border.color: tile.visualFocus ? win.blue : "transparent"
+                        color: tile.order >= 0 && tile.order === win.activeIndex ? win.selectedTile
+                               : tile.hovered ? win.hoveredTile : tile.order >= 0 ? win.includedTile : win.panel
+                        border.color: tile.visualFocus ? win.accent : "transparent"
                     }
                     Rectangle {
                         x: 5; y: 4; width: 79; height: 43; radius: 5
-                        color: tile.order >= 0 ? "#dbe7ff" : "#f1f4f8"
-                        border.color: tile.order >= 0 ? win.blue : win.line
+                        color: win.themed ? (tile.order >= 0 ? win.selectedTile : win.canvasColor)
+                                          : tile.order >= 0 ? "#dbe7ff" : "#f1f4f8"
+                        border.color: tile.order >= 0 ? win.accent : win.line
                         border.width: tile.order >= 0 ? 1.5 : 1
                         Image {
                             anchors.fill: parent; anchors.margins: 2
@@ -280,7 +294,7 @@ ApplicationWindow {
             Rectangle {
                 id: sideFooter
                 anchors.bottom: parent.bottom; width: parent.width; height: 62
-                color: "white"
+                color: win.panel
                 Rectangle { width: parent.width; height: 1; color: win.line }
                 Label {
                     anchors.centerIn: parent; width: parent.width - 30
@@ -292,14 +306,16 @@ ApplicationWindow {
         Rectangle {
             id: board
             anchors { left: sidebar.right; right: parent.right; top: toolbar.bottom; topMargin: 1; bottom: parent.bottom }
-            color: "#eef3f9"
+            color: win.canvasColor
             readonly property bool wrapped: actions.width + options.width + 65 > width
             Canvas {
                 anchors.fill: parent
+                property color dotColor: win.dots
+                onDotColorChanged: requestPaint()
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.clearRect(0,0,width,height)
-                    ctx.fillStyle = "#cad6e6"
+                    ctx.fillStyle = dotColor
                     for (let y = height/2 % 32; y < height; y+=32)
                         for (let x = width/2 % 32; x < width; x+=32)
                             ctx.fillRect(x,y,1.2,1.2)
@@ -506,13 +522,13 @@ ApplicationWindow {
                                 height: stack.spacing+previousInset+slot.inset+1
                                 y: -stack.spacing-previousInset-0.5
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                color: "#344260"
+                                color: win.themed ? win.muted : "#344260"
                             }
                             Rectangle {
                                 visible: slot.lifted && !preview.settling
                                 y: slot.offset; width: parent.width; height: parent.height
                                 radius: row.corner
-                                color: "#141962f6"; border.color: "#661962f6"
+                                color: win.alpha(win.accent, 20/255); border.color: win.alpha(win.accent, 0.4)
                                 Behavior on y { NumberAnimation { duration: 135; easing.type: Easing.OutCubic } }
                             }
                             Item {
@@ -537,7 +553,8 @@ ApplicationWindow {
                                         x: -spread; y: spread*0.15
                                         width: row.width+spread*2; height: row.height+spread*1.5
                                         radius: row.corner+spread
-                                        color: row.held ? "#0c10213c" : "#0610213c"
+                                        color: win.themed ? Qt.rgba(0,0,0,row.held ? 0.06 : 0.03)
+                                                          : row.held ? "#0c10213c" : "#0610213c"
                                     }
                                 }
                                 ThreadSlice {
@@ -551,7 +568,7 @@ ApplicationWindow {
                                     readonly property real thickness: Math.max(2,Math.min(6,row.width/80))
                                     anchors.fill: parent; anchors.margins: -thickness
                                     radius: row.corner+thickness; color: "transparent"
-                                    border.width: thickness; border.color: win.blue
+                                    border.width: thickness; border.color: win.accent
                                     visible: row.current
                                 }
                                 PickUp {
@@ -569,7 +586,7 @@ ApplicationWindow {
                                     visible: row.current && strips.count > 1 && !preview.reordering && !backend.busy
                                     x: row.width+20
                                     y: Math.max(-slot.y-slot.inset,Math.min(row.height/2-32,stack.height-slot.y-slot.inset-64))
-                                    width: 33; height: 64; radius: 10; color: "white"; border.color: win.line
+                                    width: 33; height: 64; radius: 10; color: win.panel; border.color: win.line
                                     Action { objectName: "up"+row.index; symbol: "arrow-up"; glyph: 16; enabled: row.index > 0; onClicked: win.move(row.index,-1) }
                                     Action { objectName: "down"+row.index; y: 32; symbol: "arrow-down"; glyph: 16; enabled: row.index+1 < strips.count; onClicked: win.move(row.index,1) }
                                 }
@@ -587,7 +604,7 @@ ApplicationWindow {
             }
             Rectangle {
                 anchors { right: parent.right; bottom: parent.bottom; rightMargin: 14; bottomMargin: 18 }
-                color: "#eeedf3fa"; radius: 10
+                color: win.themed ? win.canvasColor : "#eeedf3fa"; radius: 10
                 visible: win.totalHeight > 0
                 width: zoomTools.width; height: 34
                 Row {
@@ -633,7 +650,7 @@ ApplicationWindow {
         width: Math.min(implicitWidth,win.width-32)
         wrapMode: Text.WrapAnywhere
         padding: 12
-        color: "#ffffff"
+        color: win.panel
         background: Rectangle { color: win.ink; radius: 10 }
         Timer { id: timeout; interval: 4000; onTriggered: notice.text = "" }
     }
@@ -645,7 +662,7 @@ ApplicationWindow {
         focus: true
         padding: 24
         background: Rectangle {
-            color: "#ffffff"
+            color: win.panel
             border.color: win.line
             radius: 10
         }
@@ -678,7 +695,7 @@ ApplicationWindow {
                     Label {
                         Layout.preferredWidth: 110
                         text: Qt.platform.os === "osx" ? modelData.keys.replace("Ctrl+", "⌘") : modelData.keys
-                        color: win.blue
+                        color: win.accent
                         font.bold: true
                     }
                     Label { text: modelData.action }

@@ -275,6 +275,7 @@ private slots:
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
+        QVERIFY(!theme.available());
         QCOMPARE(theme.accent(), QColor("#FFD60A"));
         QCOMPARE(theme.accentForeground(), QColor("black"));
         QVERIFY(!theme.light());
@@ -292,6 +293,7 @@ private slots:
                                                          "color1 = \"#aa0000\"\n"));
 
         Theme theme(dir.path());
+        QVERIFY(theme.available());
         QCOMPARE(theme.accent(), QColor("#112233"));
         QCOMPARE(theme.accentForeground(), QColor("white"));
         QCOMPARE(theme.background(), QColor("#fafafa"));
@@ -490,6 +492,22 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
+        QCOMPARE(window->color(), QColor("#ffffff"));
+        QCOMPARE(window->property("accent").value<QColor>(), QColor("#1962f6"));
+        QCOMPARE(window->property("accentText").value<QColor>(), QColor(Qt::white));
+#ifdef Q_OS_LINUX
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        const auto palette = dir.filePath("theme/colors.toml");
+        QVERIFY(write(palette, "background=#0a1210\nforeground=#b5c9b8\naccent=#43d68c\n"));
+        QTRY_COMPARE(window->color(), QColor("#0a1210"));
+        QCOMPARE(window->property("accent").value<QColor>(), QColor("#43d68c"));
+        QCOMPARE(window->property("accentText").value<QColor>(), QColor(Qt::black));
+        QVERIFY(write(palette, "background=#fafafa\nforeground=#202020\naccent=#112233\n"));
+        QTRY_COMPARE(window->color(), QColor("#fafafa"));
+        QCOMPARE(window->property("accentText").value<QColor>(), QColor(Qt::white));
+        QVERIFY(QFile::remove(palette));
+        QTRY_COMPARE(window->color(), QColor("#ffffff"));
+#endif
         auto *tile = item(window->contentItem(), "shot0");
         QVERIFY(tile);
         const QPoint center = tile->mapToScene(tile->boundingRect().center()).toPoint();
