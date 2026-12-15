@@ -34,13 +34,13 @@ On macOS, use Command in place of Ctrl.
 
 ## Download a build
 
-Open a successful [Desktop workflow run](https://github.com/adambuchweitz/threader/actions/workflows/desktop.yml) and download the artifact for your system. Extract the outer GitHub artifact archive first.
+Download the package for your system from [GitHub Releases](https://github.com/adambuchweitz/threader/releases/latest).
 
 - On Ubuntu 24.04 x86-64, run `sudo apt install ./Threader-ubuntu-amd64.deb` from the download directory.
 - On macOS, unzip the universal archive and move Threader.app to Applications. The bundle includes Apple Silicon and Intel code.
 - On Windows x64, extract the entire Windows zip and launch threader.exe alongside its DLLs and folders.
 
-These builds have no publisher certificate or Apple notarization. The OS may warn or block launch. Pushes to main, pull requests and manual runs build packages. Pushing a version tag such as `v0.1.0` publishes all three packages to GitHub Releases after every job passes.
+These builds have no publisher certificate or Apple notarization. The OS may warn or block launch. Untagged development builds are also available as artifacts on [Desktop workflow runs](https://github.com/adambuchweitz/threader/actions/workflows/desktop.yml) (extract the outer GitHub artifact archive first). Pushing a version tag such as `v0.1.0` publishes all three packages to GitHub Releases after every job passes.
 
 ## Build from source
 

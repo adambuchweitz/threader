@@ -48,9 +48,14 @@ jobs:
           cmake --install build --prefix stage/usr
           python3 bin/smoke.py stage/usr/bin/threader
           mkdir -p stage/DEBIAN dist
+          if [[ "${GITHUB_REF_TYPE}" == tag && "${GITHUB_REF_NAME}" == v* ]]; then
+            deb_version="${GITHUB_REF_NAME#v}"
+          else
+            deb_version="0.1.0+${GITHUB_RUN_NUMBER}"
+          fi
           cat > stage/DEBIAN/control <<END
           Package: threader
-          Version: 0.1.0+${GITHUB_RUN_NUMBER}
+          Version: ${deb_version}
           Architecture: amd64
           Maintainer: Adam Buchweitz <adambuchweitz@users.noreply.github.com>
           Description: Stitch recent screenshots into a single image
