@@ -6,6 +6,15 @@ import sys
 import tempfile
 
 app = Path(sys.argv[1]).resolve()
+notices = {
+    "win32": app.parent / "Licenses",
+    "darwin": app.parent.parent / "Resources" / "Licenses",
+}.get(sys.platform, app.parent.parent / "share" / "doc" / "threader")
+for name in ("README.md", "LICENSE", "Geist.txt", "Lucide.txt", "LGPL-3.0-only.txt",
+             "GPL-3.0-only.txt", "Qt-third-party.txt"):
+    if not (notices / name).stat().st_size:
+        raise SystemExit(f"Empty notice: {name}")
+
 env = os.environ.copy()
 for key in ("QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH", "LD_LIBRARY_PATH",
             "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH"):

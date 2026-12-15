@@ -53,7 +53,22 @@ ctest --test-dir build -C Release --output-on-failure
 cmake --install build --config Release --prefix stage
 ```
 
-For a Mac bundle run `macdeployqt stage/Threader.app -qmldir=src -codesign=-`. On Windows use `windeployqt --release --qmldir src --no-compiler-runtime stage/threader.exe` from a Visual Studio developer shell. On Linux, `bin/test` builds and runs the tests. Install locally with `cmake --install build --prefix ~/.local` and ensure `~/.local/bin` is on the launcher's PATH.
+For a Mac bundle run `macdeployqt stage/Threader.app -qmldir=src -codesign=-`. On Windows use `windeployqt --release --qmldir src --no-compiler-runtime --no-opengl-sw --no-translations stage/threader.exe` from a Visual Studio developer shell. On Linux, `bin/test` builds and runs the tests. Install locally with `cmake --install build --prefix ~/.local` and ensure `~/.local/bin` is on the launcher's PATH.
+
+## Qt and corresponding source
+
+Threader uses Qt, copyright The Qt Company Ltd. and other contributors, under the GNU Lesser General Public License version 3 (LGPLv3). Threader links to Qt dynamically. The Ubuntu package uses the system Qt libraries.
+
+The Windows and macOS downloads include Qt 6.8.3. Download the corresponding source directly from Qt using these four archives.
+
+- [Qt Base](https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz) includes Core, GUI, Network and the platform plugins.
+- [Qt Declarative](https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtdeclarative-everywhere-src-6.8.3.tar.xz) includes QML, Qt Quick and Quick Controls.
+- [Qt SVG](https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtsvg-everywhere-src-6.8.3.tar.xz) provides SVG support.
+- [Qt Image Formats](https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtimageformats-everywhere-src-6.8.3.tar.xz) includes the WebP and TIFF plugins.
+
+You may modify Qt, replace it with a compatible build and reverse engineer Threader to debug those changes. On Windows, replace the matching DLLs and plugins alongside the executable. On macOS, replace the frameworks and plugins under `Threader.app/Contents` in a local copy and re-sign it with `codesign --force --deep --sign - Threader.app`. You can also rebuild Threader against your own Qt installation.
+
+Each package includes `LGPL-3.0-only.txt`, `GPL-3.0-only.txt` and `Qt-third-party.txt` alongside this README in its license directory. The same files are available in the [source repository](https://github.com/adambuchweitz/threader/tree/main/licenses).
 
 ## Licensing
 

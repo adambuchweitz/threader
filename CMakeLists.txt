@@ -60,6 +60,8 @@ else()
   install(FILES share/threader.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 endif()
 
-install(FILES LICENSE DESTINATION ${notices})
+install(FILES LICENSE README.md
+  licenses/LGPL-3.0-only.txt licenses/GPL-3.0-only.txt licenses/Qt-third-party.txt
+  DESTINATION ${notices})
 install(FILES src/fonts/LICENSE.txt DESTINATION ${notices} RENAME Geist.txt)
 install(FILES src/icons/LICENSE DESTINATION ${notices} RENAME Lucide.txt)

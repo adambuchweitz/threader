@@ -74,7 +74,7 @@ jobs:
         run: |
           cmake --install build --config Release --prefix stage
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          windeployqt --release --qmldir src --no-compiler-runtime stage/threader.exe
+          windeployqt --release --qmldir src --no-compiler-runtime --no-opengl-sw --no-translations stage/threader.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($file in 'msvcp140.dll', 'vcruntime140.dll', 'imageformats/qwebp.dll') {
             if (!(Test-Path "stage/$file")) { throw "Missing $file" }
@@ -96,6 +96,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
           pattern: Threader-*
@@ -104,4 +107,7 @@ jobs:
       - name: Publish all desktop packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          awk '/^## Qt and corresponding source$/ { copy=1 } /^## Licensing$/ { exit } copy' README.md > qt-notes.md
+          test "$(grep -c 'https://download.qt.io/' qt-notes.md)" -eq 4
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file qt-notes.md --generate-notes
