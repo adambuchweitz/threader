@@ -94,8 +94,61 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  build-arch:
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base-devel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Arch build and Qt packages
+        run: |
+          pacman -Syu --noconfirm cmake hicolor-icon-theme python \
+            qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 3
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Package Arch Linux
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == tag && "${GITHUB_REF_NAME}" == v* ]]; then
+            pkg_version="${GITHUB_REF_NAME#v}"
+            pkg_version="${pkg_version//-/.}"
+          else
+            pkg_version="0.1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          useradd -m builder
+          mkdir -p pkgbuild dist
+          cat > pkgbuild/PKGBUILD <<END
+          pkgname=threader
+          pkgver=${pkg_version}
+          pkgrel=1
+          pkgdesc='Stitch recent screenshots into a single image'
+          arch=('x86_64')
+          url='https://github.com/adambuchweitz/threader'
+          license=('MIT')
+          options=('!debug')
+          depends=('hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-svg' 'qt6-wayland')
+
+          package() {
+            DESTDIR="\$pkgdir" cmake --install "${PWD}/build" --prefix /usr
+          }
+          END
+          chown -R builder:builder build pkgbuild
+          su - builder -c "cd '${PWD}/pkgbuild' && PKGEXT='.pkg.tar.zst' makepkg -f --noconfirm"
+          cp "pkgbuild/threader-${pkg_version}-1-x86_64.pkg.tar.zst" dist/Threader-arch-x86_64.pkg.tar.zst
+          pacman -U --noconfirm dist/Threader-arch-x86_64.pkg.tar.zst
+          python3 bin/smoke.py /usr/bin/threader
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Threader-Arch
+          path: dist/*
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, build-arch]
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

@@ -36,11 +36,12 @@ On macOS, use Command in place of Ctrl.
 
 Download the package for your system from [GitHub Releases](https://github.com/adambuchweitz/threader/releases/latest).
 
+- On Arch Linux x86-64, run `sudo pacman -U ./Threader-arch-x86_64.pkg.tar.zst` from the download directory.
 - On Ubuntu 24.04 x86-64, run `sudo apt install ./Threader-ubuntu-amd64.deb` from the download directory.
 - On macOS, unzip the universal archive and move Threader.app to Applications. The bundle includes Apple Silicon and Intel code.
 - On Windows x64, extract the entire Windows zip and launch threader.exe alongside its DLLs and folders.
 
-These builds have no publisher certificate or Apple notarization. The OS may warn or block launch. Untagged development builds are also available as artifacts on [Desktop workflow runs](https://github.com/adambuchweitz/threader/actions/workflows/desktop.yml) (extract the outer GitHub artifact archive first). Pushing a version tag such as `v0.1.0` publishes all three packages to GitHub Releases after every job passes.
+These builds have no publisher certificate or Apple notarization. The OS may warn or block launch. Untagged development builds are also available as artifacts on [Desktop workflow runs](https://github.com/adambuchweitz/threader/actions/workflows/desktop.yml) (extract the outer GitHub artifact archive first). Pushing a version tag such as `v0.1.0` publishes all four packages to GitHub Releases after every job passes.
 
 ## Build from source
 
@@ -57,7 +58,7 @@ For a Mac bundle run `macdeployqt stage/Threader.app -qmldir=src -codesign=-`. O
 
 ## Qt and corresponding source
 
-Threader uses Qt, copyright The Qt Company Ltd. and other contributors, under the GNU Lesser General Public License version 3 (LGPLv3). Threader links to Qt dynamically. The Ubuntu package uses the system Qt libraries.
+Threader uses Qt, copyright The Qt Company Ltd. and other contributors, under the GNU Lesser General Public License version 3 (LGPLv3). Threader links to Qt dynamically. The Linux packages use the system Qt libraries.
 
 The Windows and macOS downloads include Qt 6.8.3. Download the corresponding source directly from Qt using these four archives.
 
